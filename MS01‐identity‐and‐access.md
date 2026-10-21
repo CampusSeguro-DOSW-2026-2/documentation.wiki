@@ -56,6 +56,7 @@ Si su microservicio necesita mostrar información adicional del usuario (como su
   "roles": ["ESTUDIANTE"],
   "estado": "ACTIVO"
 }
+```
 
 ## 5. Catálogo de Endpoints (MS01)
 
