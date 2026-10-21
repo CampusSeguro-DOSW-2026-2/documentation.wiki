@@ -4,72 +4,47 @@ Este documento resume exclusivamente lo que los demás microservicios (MS02 a MS
 
 ## 1. El Modelo de Autenticación (Token Offloading)
 
-Los microservicios individuales **no deben decodificar ni validar tokens JWT** en su código fuente. El flujo de seguridad centralizado funciona así:
+Los microservicios individuales **no deben decodificar ni validar tokens JWT** en su código fuente[cite: 17]. El flujo de seguridad centralizado funciona así:
 
-1. MS01 genera un JWT firmado con RS256 tras un login exitoso.
-
-
-2. El cliente web/móvil envía este token en la cabecera `Authorization: Bearer <token>`.
-
-
-3. El **API Gateway** intercepta la petición, verifica la firma, expiración (60 min) y validez del token.
-
-
-4. El Gateway elimina la cabecera `Authorization` y **inyecta tres nuevas cabeceras HTTP** con la identidad del usuario.
-
-
-5. La petición llega a su microservicio (MS02-MS08) con la identidad garantizada y limpia en las cabeceras.
-
-
+1. MS01 genera un JWT firmado con RS256 tras un login exitoso[cite: 17].
+2. El cliente web/móvil envía este token en la cabecera `Authorization: Bearer <token>`[cite: 17].
+3. El **API Gateway** intercepta la petición, verifica la firma, expiración (60 min) y validez del token[cite: 17].
+4. El Gateway elimina la cabecera `Authorization` e **inyecta tres nuevas cabeceras HTTP** con la identidad del usuario[cite: 17].
+5. La petición llega a su microservicio (MS02-MS08) con la identidad garantizada y limpia en las cabeceras[cite: 14, 17].
 
 ## 2. Cabeceras Obligatorias de Identidad
 
 Todo endpoint protegido en CampusSeguro recibirá automáticamente estas cabeceras. Si faltan en una petición a un endpoint protegido, su microservicio debe responder `401 Unauthorized`.
 
 | Cabecera | Descripción | Ejemplo |
-| --- | --- | --- |
-| `X-User-Id` | El identificador único del usuario autenticado. Úselo para registrar quién creó un recurso o hizo un check-in.
-
- | `USR-1034` |
-| `X-User-Role` | Los roles vigentes del usuario, **separados por coma**. Úselo para autorizar la acción.
-
- | `ESTUDIANTE,BRIGADISTA` |
-| `X-Correlation-ID` | UUID de trazabilidad generado por el Gateway. **Debe propagarlo** en todas sus peticiones salientes y en sus logs.
-
- | `c19b-472d-a12b` |
+|---|---|---|
+| `X-User-Id` | El identificador único del usuario autenticado[cite: 17]. Úselo para registrar quién creó un recurso o hizo un check-in. | `USR-1034` |
+| `X-User-Role` | Los roles vigentes del usuario, **separados por coma**[cite: 14, 17]. Úselo para autorizar la acción. | `ESTUDIANTE,BRIGADISTA` |
+| `X-Correlation-ID` | UUID de trazabilidad generado por el Gateway[cite: 17]. **Debe propagarlo** en todas sus peticiones salientes y en sus logs. | `c19b-472d-a12b` |
 
 > **¿Cómo probar localmente sin el Gateway?**
 > Al desarrollar en local (Postman, cURL, Insomnia), no necesita pedirle un JWT a MS01. Simplemente inyecte manualmente las cabeceras `X-User-Id` y `X-User-Role` en su cliente HTTP para simular cualquier usuario y rol.
 
 ## 3. Autorización y Permisos
 
-La identidad se transporta mediante **Roles** (ej. `BRIGADISTA`), pero la autorización interna de su microservicio debe basarse en **Permisos** (ej. `ms05:incident:update`).
+La identidad se transporta mediante **Roles** (ej. `BRIGADISTA`), pero la autorización interna de su microservicio debe basarse en **Permisos** (ej. `ms05:incident:update`)[cite: 16].
 
-* **No asuma jerarquías:** Ningún rol hereda permisos de otro. Un usuario con múltiples roles recibe la unión de sus permisos.
-
-
-* **Implementación:** Cada squad debe mapear internamente los roles recibidos en `X-User-Role` contra la **Matriz Rol-Permiso** oficial para decidir si aprueba o rechaza (403 Forbidden) la petición.
-
-
+* **No asuma jerarquías:** Ningún rol hereda permisos de otro[cite: 16]. Un usuario con múltiples roles recibe la unión de sus permisos[cite: 16].
+* **Implementación:** Cada squad debe mapear internamente los roles recibidos en `X-User-Role` contra la **Matriz Rol-Permiso** oficial para decidir si aprueba o rechaza (403 Forbidden) la petición[cite: 16].
 
 ### Matriz de Roles (Catálogo Oficial)
+Los valores exactos que pueden llegar en `X-User-Role` son: `ESTUDIANTE`, `PROFESOR`, `ADMINISTRATIVO`, `BRIGADISTA`, `COORDINADOR`, `ORGANIZADOR`, `ADMIN`, `AUDITOR`[cite: 16].
 
-Los valores exactos que pueden llegar en `X-User-Role` son: `ESTUDIANTE`, `PROFESOR`, `ADMINISTRATIVO`, `BRIGADISTA`, `COORDINADOR`, `ORGANIZADOR`, `ADMIN`, `AUDITOR`.
-
-Consulte la [Matriz Rol-Permiso completa](https://www.google.com/search?q=3_matriz-roles-permisos.md) para programar las restricciones en los controladores de su microservicio.
+Consulte la [Matriz Rol-Permiso completa](3_matriz-roles-permisos.md) para programar las restricciones en los controladores de su microservicio[cite: 16].
 
 ## 4. Consumo de Datos de Usuario (Llamadas Síncronas)
 
-Si su microservicio necesita mostrar información adicional del usuario (como sus nombres o correo) en una interfaz o reporte, no debe duplicar estos datos en su base de datos. Solo almacene el `X-User-Id`[cite: 15] y consulte a MS01 cuando requiera el detalle.
+Si su microservicio necesita mostrar información adicional del usuario (como sus nombres o correo) en una interfaz o reporte, no debe duplicar estos datos en su base de datos. Solo almacene el `X-User-Id` y consulte a MS01 cuando requiera el detalle.
 
 **Endpoint útil para otros squads:**
-
 * `GET /api/v1/users/{id}`: Devuelve los datos básicos del usuario. Requiere que la petición lleve las cabeceras de identidad y que el solicitante sea `ADMIN` (o según los acuerdos de integración entre microservicios).
 
-
-
 **Estructura de respuesta esperada:**
-
 ```json
 {
   "id": "USR-1034",
@@ -81,10 +56,6 @@ Si su microservicio necesita mostrar información adicional del usuario (como su
   "roles": ["ESTUDIANTE"],
   "estado": "ACTIVO"
 }
-
-```
-
-*(Nota: El contrato exacto de campos como `primer_nombre`, `primer_apellido`, etc., se define en la especificación OpenAPI de MS01)*[cite: 15].
 
 ## 5. Catálogo de Endpoints (MS01)
 
