@@ -41,14 +41,13 @@ Fuente: *Propuesta DOSW · CampusSeguro* (§5 actores y §8 funcionalidades). Cu
 
 | Permiso | Descripción | EST | PROF | ADMTV | BRIG | COORD | ORG | ADMIN | AUD |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `ms02:campus:read` | Consultar edificios, pisos, espacios, puntos de encuentro y zonas seguras | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `ms02:route:read` | Consultar la ruta de evacuación recomendada | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `ms02:campus:read` | Consultar edificios, pisos, espacios y zonas seguras (puntos de encuentro) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `ms02:route:read` | Consultar la ruta de evacuación recomendada y listar o ver las rutas de evacuación | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `ms02:preventive_info:read` | Consultar información preventiva por edificio o espacio | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `ms02:building:write` | Crear, modificar e inactivar edificios y pisos |  |  |  |  |  |  | ✅ |  |
 | `ms02:space:write` | Gestionar espacios |  |  |  |  |  |  | ✅ |  |
-| `ms02:meeting_point:write` | Gestionar puntos de encuentro |  |  |  |  |  |  | ✅ |  |
-| `ms02:safe_zone:write` | Gestionar zonas seguras |  |  |  |  |  |  | ✅ |  |
-| `ms02:route:write` | Asociar espacios con rutas de evacuación |  |  |  |  |  |  | ✅ |  |
+| `ms02:safe_zone:write` | Gestionar zonas seguras y puntos de encuentro (un mismo recurso) |  |  |  |  |  |  | ✅ |  |
+| `ms02:route:write` | Asociar espacios con rutas de evacuación y modificar su descripción o destino |  |  |  |  |  |  | ✅ |  |
 | `ms02:route_status:write` | Cambiar el estado de una ruta (disponible, bloqueada, restringida) |  |  |  |  | ✅ |  | ✅ |  |
 | `ms02:qr:manage` | Asociar códigos QR a zonas o edificios (opcional) |  |  |  |  |  |  | ✅ |  |
 
