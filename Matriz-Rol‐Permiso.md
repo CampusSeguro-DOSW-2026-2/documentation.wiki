@@ -33,7 +33,7 @@ Fuente: *Propuesta DOSW · CampusSeguro* (§5 actores y §8 funcionalidades). Cu
 | `ms01:session:logout` | Cerrar sesión | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `ms01:role:read_own` | Consultar los propios roles y sus permisos | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `ms01:role:read_all` | Consultar el catálogo completo de roles y permisos |  |  |  |  |  |  | ✅ |  |
-| `ms01:user:read` | Listar, buscar y consultar usuarios |  |  |  |  |  |  | ✅ |  |
+| `ms01:user:read` | Listar, buscar y consultar usuarios |  |  |  |  |  |  | ✅ |✅ |
 | `ms01:user:status` | Activar o inactivar usuarios |  |  |  |  |  |  | ✅ |  |
 | `ms01:user:roles` | Agregar o retirar roles a usuarios |  |  |  |  |  |  | ✅ |  |
 
