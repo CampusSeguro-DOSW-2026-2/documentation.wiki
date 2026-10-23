@@ -127,9 +127,13 @@ Implementado con Spring Boot Actuator en el Gateway y todos los microservicios:
 
 Los microservicios no exponen endpoints de auditoría; envían los eventos a `ms08-analytics-and-audit` propagando el `X-Correlation-ID` (el siguiente debe verificarse directamnete por ):
 
-Registro Técnico Transversal: Las acciones administrativas y de seguridad (login, logout, cambios de roles, activación/inactivación de entidades) propagan X-Correlation-ID con los datos mínimos exigidos por la arquitectura:   usuario_id, modulo (MS01–MS08), accion, recurso_afectado, fecha_hora, resultado (EXITOSO | FALLIDO) y correlation_id.   
+Registro Técnico (transverssal): 
 
-Métricas y Analítica de Dominio (Pendiente):Nota de integración: Los contratos de eventos tipados necesarios para calcular los indicadores del simulacro (tiempos de respuesta, check-ins consolidados por punto de encuentro, confirmación de alertas e incidentes) están pendientes por definición y publicación del contrato OpenAPI de MS08. Cada squad integrará dichos payloads una vez MS08 formalice sus contratos. Por elmoemnto se tiene algo similar a:
+Las acciones administrativas y de seguridad (login, logout, cambios de roles, activación/inactivación de entidades) propagan X-Correlation-ID con los datos mínimos exigidos por la arquitectura:   usuario_id, modulo (MS01–MS08), accion, recurso_afectado, fecha_hora, resultado (EXITOSO | FALLIDO) y correlation_id.   
+
+Métricas y Analítica de Dominio (Pendiente):
+
+Nota de integración: Los contratos de eventos tipados necesarios para calcular los indicadores del simulacro (tiempos de respuesta, check-ins consolidados por punto de encuentro, confirmación de alertas e incidentes) están pendientes por definición y publicación del contrato OpenAPI de MS08. Cada squad integrará dichos payloads una vez MS08 formalice sus contratos. Por elmoemnto se tiene algo similar a:
 
 ```json
 {
