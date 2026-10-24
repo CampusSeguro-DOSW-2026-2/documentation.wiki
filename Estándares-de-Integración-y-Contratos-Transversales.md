@@ -173,7 +173,6 @@ Si un MS devuelve un `ErrorResponse` mal formado, el GW lo enmascara devolviendo
 | `422 Unprocessable` | Payload sintácticamente correcto pero viola regla de negocio. | `REGLA_NEGOCIO` | 
 | `500 Internal Error` | Falla técnica no controlada en el servicio. | `ERROR_INTERNO` | 
 | `502 Bad Gateway` | Fallo de conexión o respuesta upstream mal formada. | `SERVICIO_NO_DISPONIBLE` | 
-| `503 Service Unavail.` | Destino fuera de servicio. | `SERVICIO_NO_DISPONIBLE` | 
 | `504 Gateway Timeout` | Supera timeout estático del GW (3000 ms default). | `TIEMPO_AGOTADO` | 
 
 *(El GW propaga los estados sin mutarlos, salvo en casos de caídas de red o timeouts).*
