@@ -3,7 +3,6 @@
 Contratos transversales para el **API Gateway (GW)** y los microservicios (**MS01 a MS08**).
 
 ---
-
 ## 1. Enrutamiento, Prefijos y CORS
 
 * **Punto de entrada único (Tráfico Externo):** Todo tráfico externo (Postman/Frontend) debe pasar obligatoriamente por el Gateway (http://localhost:8080/api/v1).
