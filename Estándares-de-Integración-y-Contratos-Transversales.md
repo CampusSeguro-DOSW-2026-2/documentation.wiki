@@ -234,6 +234,6 @@ El Gateway **NO** realiza captura de analítica de negocio. Cada microservicio e
 
 * **Correlación:** Inyección del `X-Correlation-ID` en el evento.
 
-* **Campos Obligatorios:** `usuario_id` (nullable si es anónimo), `modulo`, `accion` (ej. `CAMBIO_ESTADO_RUTA`), `recurso_afectado`, `fecha_hora` (ISO 8601 UTC), `resultado` (`EXITOSO`, `FALLIDO`).
+* **Campos Obligatorios:** `usuario_id` (nullable si es anónimo), `modulo`, `accion` (ej. `CAMBIO_ESTADO_RUTA`), `recurso_afectado`, `fecha_hora` (ISO 8601 UTC), `resultado` (`EXITO`, `FALLO`).
 
 * **Manejo de Fallos:** Los squads deben acatar la política de reintentos y tolerancia a fallos estipulada en el OpenAPI de MS08. Prohibido crear colas o endpoints alternativos (shadow-IT) no documentados.
