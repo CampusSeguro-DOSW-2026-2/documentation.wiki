@@ -6,7 +6,13 @@ Contratos transversales para el **API Gateway (GW)** y los microservicios (**MS0
 
 ## 1. Enrutamiento, Prefijos y CORS
 
-* **Punto de entrada:** Todo el tráfico externo ingresa por el API Gateway (`http://localhost:8080/api/v1`).
+* **Punto de entrada único (Tráfico Externo):** Todo tráfico externo (Postman/Frontend) debe pasar obligatoriamente por el Gateway (http://localhost:8080/api/v1).
+  * PROHIBIDO (Frontend): http://localhost:8081/api/v1/usuarios (Llamar directo al microservicio)
+  * PERMITIDO (Frontend): http://localhost:8080/api/v1/usuarios (Llamar a través del Gateway)
+* **Aislamiento de Microservicios (Tráfico Interno con Variables de entorno):** Los microservicios no deben tener URLs fijas (hardcodeadas) en su código. Deben usar una variable de entorno para que el Gateway los pueda enrutar en cualquier entorno (Local o Docker/Nube).
+  * PROHIBIDO (Código): String url = "http://localhost:8081";
+  * PERMITIDO (Archivo .env / Propiedades): MICROSERVICE_URL=http://localhost:8081 (En local) o MICROSERVICE_URL=http://ms01-service:8081 (En Docker/Nube).
+
 * **Prefijo base:** Todos los endpoints funcionales inician con `/api/v1/`.
 * **CORS:** Gestionado únicamente por el API Gateway. No usar `@CrossOrigin` ni filtros CORS en MS01–MS08.
 * **Rutas públicas (sin JWT en Gateway):**
@@ -14,8 +20,13 @@ Contratos transversales para el **API Gateway (GW)** y los microservicios (**MS0
   * `POST /api/v1/auth/login`
   * `POST /api/v1/auth/password/forgot`
   * `POST /api/v1/auth/password/reset`
-  * `GET /actuator/health`
-  * `/v3/api-docs/**` y `/swagger-ui/**`
+* **Healthcheck:** `GET /actuator/health` es público únicamente
+  en la entrada del Gateway. Los healthchecks de MS01–MS08
+  son internos y no deben exponerse directamente al exterior.
+* **Documentación OpenAPI/Swagger:** habilitada en desarrollo
+  local. No se expone públicamente en ambientes desplegados por
+  defecto. Su publicación requiere una decisión explícita y una
+  ruta de acceso acordada.
 
 ---
 
