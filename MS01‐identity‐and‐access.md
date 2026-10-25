@@ -1,92 +1,45 @@
-# Guía de Integración con MS01 (Identidad y Acceso) para otros Squads
+# MS01 — Identidad y acceso: guía de integración
 
-Este documento resume exclusivamente lo que los demás microservicios (MS02 a MS08) necesitan saber para integrarse con el modelo de seguridad, identidad y acceso de CampusSeguro.
+Lo que los demás squads (MS02–MS08) y el Gateway necesitan de MS01. Las reglas generales (JWT, cabeceras, errores) están en los [Estándares](Estándares-de-Integración-y-Contratos-Transversales) y no se repiten aquí.
 
-## 1. El Modelo de Autenticación (Token Offloading)
+**Documentación completa y contrato:** [`documentation/ms01-identity-and-access`](https://github.com/CampusSeguro-DOSW-2026-2/documentation/tree/main/ms01-identity-and-access) · [`swagger.yml`](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/api/swagger.yml)
 
-Los microservicios individuales **no deben decodificar ni validar tokens JWT** en su código fuente. El flujo de seguridad centralizado funciona así:
+## 1. Qué recibe su microservicio
 
-1. MS01 genera un JWT firmado con RS256 tras un login exitoso.
-2. El cliente web/móvil envía este token en la cabecera `Authorization: Bearer <token>`.
-3. El **API Gateway** intercepta la petición, verifica la firma, expiración (60 min) y validez del token.
-4. El Gateway elimina la cabecera `Authorization` e **inyecta nuevas cabeceras HTTP** con la identidad del usuario.
-5. La petición llega a su microservicio (MS02-MS08) con la identidad garantizada y limpia en las cabeceras.
+MS01 emite el JWT al hacer login. El Gateway lo valida y su servicio **nunca lo ve**: solo recibe estas cabeceras:
 
-## 2. Cabeceras Obligatorias de Identidad
-
-Todo endpoint protegido en CampusSeguro recibirá automáticamente estas cabeceras. Si faltan en una petición a un endpoint protegido, su microservicio debe responder `401 Unauthorized`.
-
-| Cabecera | Descripción | Ejemplo |
+| Cabecera | Ejemplo | Uso en su servicio |
 |---|---|---|
-| `X-User-Id` | El identificador único del usuario autenticado. Úselo para registrar quién creó un recurso o hizo un check-in. | `USR-1034` |
-| `X-User-Role` | Los roles vigentes del usuario, **separados por coma**. Úselo para autorizar la acción. | `ESTUDIANTE,BRIGADISTA` |
-| `X-Correlation-ID` | UUID de trazabilidad generado por el Gateway. **Debe propagarlo** en todas sus peticiones salientes y en sus logs. | `c19b-472d-a12b` |
+| `X-User-Id` | `3f6c2a9e-8b1d-4c7a-9e2f-1a5b7c9d0e42` | UUID del usuario. Guárdelo como referencia (p. ej. quién hizo el check-in). |
+| `X-User-Role` | `BRIGADISTA,ESTUDIANTE` | Roles separados por coma. Autorice con la [Matriz Rol‐Permiso](Matriz-Rol‐Permiso). |
+| `X-Correlation-ID` | `c19b472d-7a2a-4d3b-a12b-abcdef123456` | Inclúyalo en sus logs, errores y llamadas salientes. |
 
-> **Pruebas locales sin el Gateway:**
-> Al desarrollar en local (Postman, cURL, Insomnia), no necesita solicitar un JWT a MS01. Inyecte manualmente las cabeceras `X-User-Id` y `X-User-Role` en su cliente HTTP para simular cualquier usuario y rol.
+* Si faltan `X-User-Id` o `X-User-Role` en un endpoint protegido, responda `401 NO_AUTENTICADO`.
+* Un cambio de roles o de estado se refleja cuando el usuario vuelve a iniciar sesión (máximo 60 min).
+* **Pruebas locales:** no necesita MS01 ni un JWT; envíe las cabeceras a mano desde Postman.
 
-## 3. Autorización y Permisos
+## 2. Datos de usuario
 
-La identidad se transporta mediante **Roles** (ej. `BRIGADISTA`), pero la autorización interna de su microservicio debe basarse en **Permisos** (ej. `ms05:incident:update`).
+No duplique datos personales en su base de datos: almacene solo el UUID (`X-User-Id`). Hoy, la consulta de otros usuarios (`GET /api/v1/users/{id}`) solo está permitida para `ADMIN` y `AUDITOR`. Si su servicio necesita mostrar datos de otros usuarios (p. ej. nombres de brigadistas), regístrelo en la decisión abierta n.º 2 de los [Estándares](Estándares-de-Integración-y-Contratos-Transversales).
 
-- **Sin jerarquías:** Ningún rol hereda permisos de otro. Un usuario con múltiples roles recibe la unión de sus permisos.
-- **Implementación:** Cada squad debe mapear internamente los roles recibidos en `X-User-Role` contra la **Matriz Rol-Permiso** oficial para decidir si aprueba o rechaza (403 Forbidden) la petición.
+## 3. Endpoints (prefijo `/api/v1`)
 
-### Matriz de Roles (Catálogo Oficial)
-Los valores exactos que pueden llegar en `X-User-Role` son: `ESTUDIANTE`, `PROFESOR`, `ADMINISTRATIVO`, `BRIGADISTA`, `COORDINADOR`, `ORGANIZADOR`, `ADMIN`, `AUDITOR`.
-
-Consulte la Matriz Rol-Permiso completa para programar las restricciones en los controladores de su microservicio.
-
-## 4. Consumo de Datos de Usuario (Llamadas Síncronas)
-
-Si su microservicio necesita mostrar información adicional del usuario en una interfaz o reporte, no duplique estos datos en su base de datos. Almacene únicamente el `X-User-Id` y consulte a MS01 cuando requiera el detalle.
-
-**Endpoint útil para otros squads:**
-- `GET /api/v1/users/{id}`: Devuelve los datos básicos del usuario. Requiere que la petición lleve las cabeceras de identidad y que el solicitante tenga rol `ADMIN` (o el acordado para integración interna).
-
-**Estructura de respuesta esperada:**
-```json
-{
-  "id": "USR-1034",
-  "primer_nombre": "María",
-  "segundo_nombre": "José",
-  "primer_apellido": "Pérez",
-  "segundo_apellido": "Gómez",
-  "correo": "maria.perez@escuelaing.edu.co",
-  "roles": ["ESTUDIANTE"],
-  "estado": "ACTIVO"
-}
-```
-
-## 5. Catálogo de Endpoints (MS01)
-
-A continuación se listan los endpoints expuestos por **MS01 - Identidad y Acceso**. 
-
-**Regla de Integración (Servidor a Servidor):** Si su microservicio necesita consumir alguno de los endpoints protegidos de MS01 (por ejemplo, `GET /users/{id}` para obtener datos de un perfil), su petición HTTP interna **debe incluir obligatoriamente** las cabeceras `X-User-Id`, `X-User-Role` y `X-Correlation-ID`.
-
-### Endpoints Públicos (No requieren JWT ni cabeceras de identidad)
-El API Gateway deja pasar estas peticiones directamente.
-
-| Método | Ruta (`/api/v1`) | Propósito |
-|---|---|---|
-| `POST` | `/auth/register` | Registrar un nuevo usuario institucional. |
-| `POST` | `/auth/login` | Autenticar y emitir el token JWT. |
-| `POST` | `/auth/password/forgot` | Solicitar código de recuperación al correo. |
-| `POST` | `/auth/password/reset` | Restablecer la contraseña con el código. |
-
-### Endpoints Protegidos (Requieren cabeceras `X-User-*`)
-El API Gateway o el microservicio llamador debe inyectar la identidad en las cabeceras.
-
-| Método | Ruta (`/api/v1`) | Acceso Requerido | Propósito |
+| Método | Ruta | Acceso | Permiso |
 |---|---|---|---|
-| `POST` | `/auth/logout` | Autenticado | Cerrar sesión y auditar el evento. |
-| `PUT` | `/users/me/password` | Autenticado | Cambiar la contraseña de la sesión actual. |
-| `GET` | `/users/me` | Autenticado | Consultar el perfil propio (determinado por `X-User-Id`). |
-| `PUT` | `/users/me` | Autenticado | Actualizar el perfil propio. |
-| `GET` | `/roles` | Autenticado | Consultar los roles y permisos propios (o todos si es ADMIN). |
-| `GET` | `/users` | ADMIN | Listar, filtrar y buscar usuarios del sistema. |
-| `GET` | `/users/{id}` | ADMIN | Consultar la información detallada de un usuario específico. |
-| `PATCH` | `/users/status` | ADMIN | Activar o inactivar usuarios. |
-| `PATCH` | `/users/roles` | ADMIN | Agregar o retirar roles a los usuarios. |
+| `POST` | `/auth/register` | Público | — |
+| `POST` | `/auth/login` | Público | — |
+| `POST` | `/auth/password/forgot` | Público | — |
+| `POST` | `/auth/password/reset` | Público | — |
+| `POST` | `/auth/logout` | Todos los roles | `ms01:session:logout` |
+| `PUT` | `/users/me/password` | Todos los roles | `ms01:password:change` |
+| `GET` | `/users/me` | Todos los roles | `ms01:profile:read` |
+| `PUT` | `/users/me` | Todos los roles | `ms01:profile:write` |
+| `GET` | `/roles` | Todos (ADMIN recibe el catálogo completo) | `ms01:role:read_own` / `ms01:role:read_all` |
+| `GET` | `/users` | ADMIN, AUDITOR | `ms01:user:read` |
+| `GET` | `/users/{id}` | ADMIN, AUDITOR | `ms01:user:read` |
+| `PATCH` | `/users/status` | ADMIN | `ms01:user:status` |
+| `PATCH` | `/users/roles` | ADMIN | `ms01:user:roles` |
 
-> **Nota sobre Auditoría:** MS01 no posee endpoints para consultar la auditoría. La consulta de estos eventos de seguridad se delega y centraliza completamente en **MS08 (Analítica y Auditoría)**.
+## 4. Auditoría
+
+MS01 no expone endpoints de auditoría. Emite a MS08 (según los Estándares, `modulo: MS01`) las acciones `REGISTRO`, `LOGIN`, `LOGOUT`, `CAMBIO_ROL`, `CAMBIO_ESTADO`, `CAMBIO_CONTRASENA` y `RECUPERACION`. La consulta de esos eventos la ofrece MS08.
