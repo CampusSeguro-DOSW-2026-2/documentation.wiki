@@ -20,4 +20,4 @@ Punto central de las reglas que comparten todos los squads. Un producto único, 
 
 ## Cómo se cambia algo
 
-Las decisiones que afectan contratos, autenticación, observabilidad o integración se concertan entre squads. Se proponen por Pull Request, se registran en el *Historial* de los Estándares y, mientras no se resuelven, quedan en sus *Decisiones abiertas*.
+Las decisiones que afectan contratos, autenticación, observabilidad o integración se concertan entre squads. Se acuerdan antes de editar la página, se registran en el *Historial* de los Estándares y, mientras no se resuelven, quedan en sus *Decisiones abiertas*.
