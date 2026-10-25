@@ -1,6 +1,6 @@
 # Matriz Rol–Permiso
 
-Fuente: *Propuesta DOSW · CampusSeguro* (§5 actores y §8 funcionalidades). Cumple [RN-MS01-14](1_requirements.md#rn-ms01-14): catálogo y matriz definidos por el sistema, versionados en el código y no editables en ejecución.
+**Fuente única de permisos de CampusSeguro.** Origen: *Propuesta DOSW · CampusSeguro* (actores y funcionalidades). El catálogo de roles y las reglas de autorización transversales están en [Estándares](Estándares-de-Integración-y-Contratos-Transversales). MS01 la versiona en su código y no se edita en ejecución ([RN-MS01-14](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rn-ms01-14)). Cada cambio se acuerda con el squad dueño del módulo antes de editar la página y exige actualizar el `x-permiso`/`x-roles` de su OpenAPI.
 
 ## Índice de Contenido
 1. [Convenciones](#convenciones)
@@ -13,7 +13,7 @@ Fuente: *Propuesta DOSW · CampusSeguro* (§5 actores y §8 funcionalidades). Cu
 <a id="convenciones"></a>
 ## Convenciones
 
-* **Código de permiso:** `<ms>:<recurso>:<acción>` (p. ej. `ms02:building:write`). Estos códigos son los que devuelve `GET /roles` en `permisos`.
+* **Código de permiso:** `<ms>:<recurso>:<acción>` (p. ej. `ms02:building:write`). Estos mismos códigos van en el `x-permiso` del OpenAPI de cada MS y son los que devuelve `GET /api/v1/roles` de MS01 en `permisos`.
 * **Roles (8):** ESTUDIANTE · PROFESOR · ADMINISTRATIVO · BRIGADISTA · COORDINADOR · ORGANIZADOR · ADMIN · AUDITOR. Columnas: **EST** · **PROF** · **ADMTV** · **BRIG** · **COORD** · **ORG** · **ADMIN** · **AUD** (ADMTV = ADMINISTRATIVO).
 * **✅** = permitido. Celda vacía = denegado (denegado por defecto).
 * **COM** (comunidad en campus) = EST, PROF, ADMTV, BRIG, COORD, ORG.
@@ -116,12 +116,12 @@ Fuente: *Propuesta DOSW · CampusSeguro* (§5 actores y §8 funcionalidades). Cu
 ## Reglas de aplicación
 
 * **MR-01 · Multi-rol:** un usuario con varios roles tiene la unión de sus permisos (RN-MS01-13). Ningún rol hereda a otro.
-* **MR-02 · Alcance propio:** los permisos `*_own` y `profile:*` solo aplican a recursos del usuario identificado por `X-User-Id`.
+* **MR-02 · Alcance propio:** los permisos sobre datos propios (`*_own`, `ms01:profile:*`, `ms01:password:change`, `ms01:session:logout`, `ms04:checkin:*`, `ms04:assistance:request`, `ms07:quiz:take`) solo aplican a recursos del usuario identificado por `X-User-Id`.
 * **MR-03 · Alcance de brigadista:** `dashboard:read`, `assistance:read` y `assistance:update_status` del BRIG se limitan a sus zonas o solicitudes asignadas (lo valida MS04/MS05).
-* **MR-04 · Simulacros:** `alert:manage_drill` solo opera sobre alertas de tipo SIMULACRO. Las llamadas entre servicios (MS06 → MS03) propagan las cabeceras de identidad originales, por eso el ORG necesita ese permiso.
+* **MR-04 · Llamadas internas:** las llamadas entre servicios pasan por el Gateway y propagan la identidad original ([Estándares](Estándares-de-Integración-y-Contratos-Transversales)). Si el destino es una ruta **protegida**, se autoriza con esta matriz: por eso el ORG necesita `ms03:alert:manage_drill` (MS06 → MS03), que solo opera sobre alertas de tipo SIMULACRO. Si el destino es una ruta **interna**, se autoriza por servicio (`X-Service-Name`), no por esta matriz: por ejemplo, la solicitud de asistencia que MS04 envía a MS05 (`ms05:assistance:register` es solo para el registro manual de BRIG/COORD).
 * **MR-05 · Sin autoescalamiento:** nadie modifica sus propios roles ni, siendo ADMIN, su propio estado (RN-MS01-12, RN-MS01-19).
 * **MR-06 · Vigencia:** un cambio de roles aplica en el siguiente token emitido (RN-MS01-09).
-* **MR-07 · Verificación:** cada microservicio autoriza sus endpoints leyendo `X-User-Role` (roles separados por coma) contra esta matriz.
+* **MR-07 · Verificación:** cada microservicio autoriza sus endpoints leyendo `X-User-Role` (roles separados por coma) contra esta matriz y, si se niega, responde `403 PROHIBIDO`. El Gateway no autoriza por rol.
 
 ---
 
