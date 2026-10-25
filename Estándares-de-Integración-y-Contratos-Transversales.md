@@ -1,239 +1,287 @@
-# Estándares de Integración y API - CampusSeguro
+# Estándares de Integración y Contratos Transversales — CampusSeguro
 
+**Ámbito:** obligatorio para el API Gateway (GW) y MS01–MS08.
+**Fuente única:** los valores transversales (puertos, JWT, cabeceras, errores, timeouts, correlación, paginación, auditoría) se definen **solo aquí**. Los documentos de cada squad enlazan a este documento en lugar de copiar sus valores.
+**Cambios:** se acuerdan entre los squads afectados antes de editar la página y se registran en el [Historial](#historial).
 
-**Ámbito:** Contratos transversales de cumplimiento obligatorio para el API Gateway (GW) y los microservicios MS01–MS08.
-**Objetivo:** Estandarizar la integración independiente de los squads, eliminando divergencias en enrutamiento, cabeceras, autenticación, manejo de errores, paginación, trazabilidad y auditoría.
+Los términos **DEBE** y **NO DEBE** son obligatorios.
 
 ---
 
-## 1. Enrutamiento, Red y CORS
+## 1. Valores globales
 
-### 1.1. Topología y Punto de Entrada
+| Clave | Valor |
+|---|---|
+| Puerto externo del GW | `8080` (el único publicado) |
+| Prefijo funcional | `/api/v1` |
+| Algoritmo JWT | `RS256` (RSA 2048) |
+| `iss` / `aud` | `ms01-identity-and-access` / `campusseguro` |
+| Vigencia del JWT | `3600 s` (60 min) |
+| Tolerancia de reloj | `30 s` |
+| Timeout GW → MS | `3000 ms` |
+| Timeout del cliente HTTP en llamadas internas | `2000 ms` |
+| Correlación | UUID v4 en `X-Correlation-ID` |
+| Paginación | `page` desde 0; `size` 20 por defecto (1–100) |
+| Healthcheck | `GET /actuator/health`, `≤ 200 ms` |
 
-* **Ingreso Único:** Todo tráfico externo (Frontend, clientes, Postman) **DEBE** ingresar exclusivamente por el API Gateway.
+---
 
-* **Aislamiento:** Los puertos de MS01–MS08 **NO DEBEN** exponerse al exterior. Deben operar en una red interna autorizada.
+## 2. Topología, puertos y enrutamiento
 
-* **Comunicación Interna (Inter-servicio):** Solo permitida si forma parte de un contrato de integración explícitamente definido.
+* **Puerta única:** todo el tráfico externo (frontend, Postman, etc.) **e interno** (MS → MS) **DEBE** pasar por el GW. Los microservicios **NO DEBEN** llamarse directamente entre sí.
+* **Aislamiento:** solo se publica el puerto del GW. Los MS operan en la red interna (Docker).
+* **Destinos por ambiente:** las URI se configuran con variables de entorno. Está prohibido hardcodear URLs o usar `localhost` para llegar a otro contenedor.
 
-* **Enrutamiento Opaco:** El GW no debe exponer al cliente direcciones internas, puertos ni nombres de contenedores.
+| Servicio | Nombre DNS interno (= repositorio) | Puerto |
+|---|---|---|
+| GW | `api-gateway` | `8080` (externo) · `9090` gestión, solo interno |
+| MS01 | `ms01-identity-and-access` | `8081` |
+| MS02 | `ms02-campus-and-security` | `8082` |
+| MS03 | `ms03-alerts-and-emergencies` | `8083` |
+| MS04 | `ms04-evacuation-and-check-in` | `8084` |
+| MS05 | `ms05-brigades-and-incidents` | `8085` |
+| MS06 | `ms06-drills` | `8086` |
+| MS07 | `ms07-training-and-ai-assistant` | `8087` |
+| MS08 | `ms08-analytics-and-audit` | `8088` |
 
-| Práctica NO Permitida (Rechazo) | Práctica Permitida (Estándar) | 
-| ----- | ----- | 
-| Frontend invoca `http://localhost:8081/api/v1/...` | Frontend invoca Gateway: `http://localhost:8080/api/v1/...` | 
-| Hardcodear URLs de otros servicios en el código. | Configurar destinos por ambiente (variables de entorno). | 
-| Usar `localhost` hacia otro contenedor Docker. | Usar resolución DNS interna de Docker (ej. `http://ms01-service:8081`). | 
+* **Rutas:** todo endpoint funcional vive bajo `/api/v1/`. El GW reenvía método, ruta, query params y cuerpo **sin modificarlos**; solo cambia las cabeceras técnicas.
+* **Contrato primero:** el GW solo enruta lo que está publicado en el OpenAPI del MS en el [repositorio documentation](https://github.com/CampusSeguro-DOSW-2026-2/documentation). Está prohibido inventar rutas o prefijos.
+* **Política de acceso por ruta:**
 
-* **Regla de Configuración:** El Gateway y los microservicios deben resolver las URIs de destino externamente. Un microservicio **NO** debe declarar variables con su propia URL para habilitar el enrutamiento del GW.
+| Política | Quién puede llamar | Credencial exigida por el GW |
+|---|---|---|
+| **Pública** | Cualquiera | Ninguna |
+| **Protegida** | Usuarios y MS internos | JWT válido **o** clave de servicio |
+| **Interna** | Solo MS internos | Clave de servicio |
 
-### 1.2. Prefijos y Preservación de Contratos
+* **Rutas públicas (lista cerrada, método + ruta exacta).** Está prohibido usar comodines como `/api/v1/auth/**`:
 
-* **Prefijo Obligatorio:** Todo endpoint funcional **DEBE** operar bajo `/api/v1/`.
+| Método | Ruta | Servicio |
+|---|---|---|
+| `POST` | `/api/v1/auth/register` | MS01 |
+| `POST` | `/api/v1/auth/login` | MS01 |
+| `POST` | `/api/v1/auth/password/forgot` | MS01 |
+| `POST` | `/api/v1/auth/password/reset` | MS01 |
+| `GET` | `/actuator/health` | GW (propio, no se enruta) |
 
-* **Correspondencia:** Las rutas del GW deben mapear exactamente con el OpenAPI publicado. Prohibido inventar rutas, métodos o prefijos no documentados.
+* **Swagger/OpenAPI de los servicios:** habilitado solo en desarrollo local. No se expone a través del GW.
 
-* **Preservación:** El GW debe mantener inalterados el método HTTP, la ruta, query parameters y el payload, modificando únicamente las cabeceras técnicas definidas en la Sección 2.
+### 2.1 CORS
 
-### 1.3. Excepciones de Autenticación (Rutas Públicas)
+* Se gestiona **únicamente en el GW**. Los MS **NO DEBEN** configurar CORS ni usar `@CrossOrigin`.
+* Los orígenes se configuran por ambiente. Está prohibido usar `*` cuando hay credenciales.
+* Métodos: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`. Cabeceras permitidas: `Authorization`, `Content-Type`, `Accept`, `X-Correlation-ID`. Cabecera expuesta: `X-Correlation-ID`.
+* El preflight `OPTIONS` lo resuelve el GW: no exige JWT ni invoca al MS.
 
-Solo los siguientes endpoints de MS01 están exentos de validación JWT en el Gateway:
+---
 
-| Método | Ruta Exacta | 
-| ----- | ----- | 
-| `POST` | `/api/v1/auth/register` | 
-| `POST` | `/api/v1/auth/login` | 
-| `POST` | `/api/v1/auth/password/forgot` | 
-| `POST` | `/api/v1/auth/password/reset` | 
-| `GET` | `/actuator/health` *(Expuesto solo en la entrada del Gateway)* | 
+## 3. Autenticación de usuarios (JWT)
 
-* Prohibido declarar comodines públicos como `/api/v1/auth/**`.
+**Flujo:** el usuario inicia sesión **una vez** en MS01 (`POST /auth/login`) y recibe un JWT con vigencia de 60 min. En cada petición lo envía como `Authorization: Bearer <JWT>`. El GW verifica la firma **localmente** con la llave pública (no consulta a MS01) e inyecta la identidad en cabeceras. Al expirar el token, el usuario vuelve a iniciar sesión (no hay refresh token).
 
-* **Swagger/OpenAPI:** Habilitado localmente. Su exposición en ambientes desplegados requiere aprobación explícita y ruta acordada.
+| Componente | Responsabilidad |
+|---|---|
+| MS01 | **Único emisor** del JWT. Firma con la llave privada. |
+| GW | **Único verificador** (firma y claims). No crea ni renueva tokens. |
+| MS01–MS08 | **NO DEBEN** recibir ni validar el JWT. Confían en las cabeceras del GW. |
 
-### 1.4. Gestión de CORS
+**Contenido del token:**
 
-* **Responsabilidad:** Administrado **únicamente** en el Gateway.
+| Elemento | Regla |
+|---|---|
+| Header `alg` | `RS256`. El GW rechaza cualquier otro valor (incluido `none` y los algoritmos simétricos). |
+| Header `kid` | Informativo; el GW no lo usa en esta versión. |
+| `iss` / `aud` | Ver valores globales. |
+| `sub` | UUID del usuario (el mismo `id` de la API de MS01). |
+| `roles` | Arreglo no vacío de roles del catálogo, en orden alfabético. |
+| `iat` / `exp` | Epoch en segundos. `exp − iat ≤ 3600`. |
+| `email`, `jti` | MS01 los emite; el GW no los usa. |
 
-* **Restricción MS:** Los microservicios **NO DEBEN** usar `@CrossOrigin` ni filtros CORS.
+* El GW rechaza con `401 NO_AUTENTICADO` todo token ausente, mal formado o expirado, con firma inválida, `iss`/`aud` incorrectos, `sub` que no sea UUID, `roles` vacío, o vigencia mayor a 3600 s. Aplica la tolerancia de reloj de los valores globales.
+* **Sin revocación:** un cambio de rol o de estado, el logout o el cambio de contraseña se aplican a partir del siguiente token. La ventana máxima es de 60 min.
+* **Llaves:** un solo par RSA. La privada solo está en MS01 (`JWT_PRIVATE_KEY`) y la pública en el GW (`JWT_PUBLIC_KEY`), ambas fuera del repositorio. **Sin rotación en esta versión:** cambiar de llave exige desplegar MS01 y el GW juntos, e invalida los tokens vigentes.
 
-* **Orígenes:** Configurados por ambiente. Prohibido usar `*` con credenciales habilitadas.
+---
 
-* **Métodos Permitidos:** Limitado a los documentados en OpenAPI (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) y `OPTIONS` (preflight).
+## 4. Cabeceras técnicas
 
-* **Cabeceras Permitidas:** Restringidas a `Authorization`, `Content-Type`, `Accept` y `X-Correlation-ID`. El cliente **NO DEBE** enviar `X-User-Id` ni `X-User-Role`.
+| Cabecera | Dirección | Regla |
+|---|---|---|
+| `Authorization` | Cliente → GW | `Bearer <JWT>`. El GW **la elimina** antes de reenviar, incluso en rutas públicas. |
+| `X-User-Id` | GW → MS | `sub` del JWT o, en llamadas internas, el valor propagado por el MS llamante. |
+| `X-User-Role` | GW → MS | Roles separados por coma, sin espacios, en orden alfabético. Ej.: `BRIGADISTA,ESTUDIANTE`. |
+| `X-Correlation-ID` | Transversal | UUID v4. |
+| `X-Service-Key` | MS → GW | Clave de servicio. El GW **la elimina** y nunca la reenvía. |
+| `X-Service-Name` | GW → MS | Solo en llamadas internas: `ms01`…`ms08`, derivado de la clave. |
 
-* **Procesamiento:** `OPTIONS` se resuelve en el GW (sin validar JWT, sin invocar MS). Peticiones de orígenes no autorizados se rechazan de inmediato.
+1. **Sanitización:** en toda petición externa, el GW elimina (sin distinguir mayúsculas/minúsculas) cualquier `X-User-Id`, `X-User-Role` o `X-Service-Name` enviado por el cliente.
+2. **Rutas públicas:** el GW no inyecta identidad.
+3. **Rutas protegidas e internas:** el MS **DEBE** exigir `X-User-Id` y `X-User-Role` cuando su operación requiera usuario. Si faltan, responde `401 NO_AUTENTICADO`.
+4. **OpenAPI de cada MS:** documenta estas cabeceras como `parameters` y **NO DEBE** declarar `bearerAuth`.
+5. **Pruebas locales sin GW:** se envían `X-User-Id` y `X-User-Role` manualmente (Postman, cURL).
 
-## 2. Identidad y Autorización (Contrato JWT)
+---
 
-### 2.1. Delegación de Responsabilidades
+## 5. Llamadas internas (MS → GW → MS)
 
-1. **MS01:** Único responsable de autenticar y emitir JWT.
+El GW es el orquestador de todo el tráfico, así que toda llamada entre servicios queda trazada y sujeta a las mismas reglas.
 
-2. **Gateway:** Único responsable de validar firma y caducidad del JWT. No gestiona sesiones, no valida contraseñas ni autoriza reglas de negocio.
+1. Cada MS tiene una clave secreta propia `GATEWAY_SERVICE_KEY` (aleatoria, ≥ 32 caracteres, en una variable de entorno). El GW conoce la clave de cada MS (`GW_SERVICE_KEY_MS01` … `GW_SERVICE_KEY_MS08`).
+2. El MS llama a `${GATEWAY_URL}/api/v1/...` con:
+   * `X-Service-Key`: su clave.
+   * `X-Correlation-ID`: el mismo que recibió.
+   * `X-User-Id` y `X-User-Role`: los que recibió, sin modificarlos, si actúa en nombre de un usuario.
+3. El GW valida la clave (comparación en tiempo constante), elimina `X-Service-Key`, inyecta `X-Service-Name`, conserva los `X-User-*` enviados (si tienen formato válido) y **no exige JWT**.
+   * Clave inválida: `401 NO_AUTENTICADO`.
+   * `Authorization` y `X-Service-Key` en la misma petición: `400 VALIDACION`.
+4. El MS destino autoriza así:
+   * **Ruta protegida:** por `X-User-Role` contra la matriz.
+   * **Ruta interna:** por `X-Service-Name`.
+5. El MS llamante usa un timeout de cliente de `2000 ms` y no reintenta operaciones no idempotentes. Si la llamada falla, responde con su propio `ErrorResponse` y nunca reenvía tal cual el cuerpo del otro servicio.
 
-3. **Microservicios (MS02-MS08):** **NO DEBEN** re-validar el JWT. Confían en la identidad inyectada por el GW vía cabeceras. Ejecutan la validación de permisos de negocio (autorización).
+**Llamadas internas registradas.** Toda llamada nueva se acuerda entre los squads involucrados y se agrega aquí.
 
-### 2.2. Restricciones del Token
+| Origen → Destino | Propósito | Identidad propagada | Política en el destino |
+|---|---|---|---|
+| MS06 → MS03 | Crear, activar y finalizar la alerta de un simulacro | Usuario ORGANIZADOR | Protegida (`ms03:alert:manage_drill`) |
+| MS04 → MS05 | Crear la solicitud de asistencia desde el check-in | Usuario que hace el check-in | Interna (`X-Service-Name: ms04`) |
+| MS01…MS07 → MS08 | Eventos de auditoría | Usuario si existe; si no, ninguna | Interna |
 
-* **Algoritmo:** `RS256` estricto.
+---
 
-* **Claims Obligatorios:** `iss`, `aud`, `sub`, `roles`, `iat`, `exp` (conforme a `4_jwt-spec.md`).
+## 6. Roles y permisos
 
-* **Rechazo Automático (GW):** Tokens con firma, emisor, audiencia, vigencia o estructura inválida son descartados sin consultar a MS01.
+* **Catálogo (inmutable, en MAYÚSCULAS):** `ESTUDIANTE`, `PROFESOR`, `ADMINISTRATIVO`, `BRIGADISTA`, `COORDINADOR`, `ORGANIZADOR`, `ADMIN`, `AUDITOR`. `ADMIN` es el identificador del actor *Administrador*. Están prohibidos los alias y las variaciones.
+* **Matriz:** la página [Matriz Rol‐Permiso](Matriz-Rol‐Permiso) es la única fuente de los permisos (`<ms>:<recurso>:<acción>`). Un usuario con varios roles tiene la unión de sus permisos.
+* **OpenAPI:** cada operación protegida declara metadatos que **DEBEN** coincidir exactamente con la matriz:
 
-### 2.3. Transmutación de Cabeceras
-
-| Cabecera | Dirección | Restricción / Tratamiento | 
-| ----- | ----- | ----- | 
-| `Authorization` | Cliente → GW | El GW requiere `Bearer <JWT>`. **El GW DEBE eliminar esta cabecera** antes de enrutar al MS. | 
-| `X-User-Id` | GW → MS | Inyectada por el GW. Extraída del claim `sub`. | 
-| `X-User-Role` | GW → MS | Inyectada por el GW. Extraída del claim `roles` (ej. `ESTUDIANTE,BRIGADISTA`). | 
-| `X-Correlation-ID` | Transversal | UUID v4. Se preserva si existe, se genera si falta. Propagado a MS y devuelto al cliente. | 
-
-**Reglas de Inyección de Identidad:**
-
-1. **Sanitización:** El GW **DEBE** purgar cualquier `X-User-Id` o `X-User-Role` enviado originalmente por el cliente (case-insensitive).
-
-2. **Rutas Protegidas:** El GW inyecta `X-User-Id` y `X-User-Role`. El MS **DEBE** exigir su presencia; si falta, procesar como error 401.
-
-3. **Rutas Públicas:** El GW purga identidades del cliente pero **NO** inyecta identidad al MS.
-
-4. **OpenAPI MS:** Los MS deben documentar estas cabeceras explícitamente. **NO DEBEN** declarar `bearerAuth` como security scheme para el MS.
-
-## 3. Catálogo y Matriz de Roles
-
-### 3.1. Identificadores Estrictos
-
-Valores inmutables, únicos y obligatoriamente en MAYÚSCULAS:
-`ESTUDIANTE`, `PROFESOR`, `ADMINISTRATIVO`, `BRIGADISTA`, `COORDINADOR`, `ORGANIZADOR`, `ADMIN`, `AUDITOR`.
-*Prohibido el uso de alias, sinónimos o variaciones de capitalización.*
-
-### 3.2. Declaración en OpenAPI (Metadata)
-
-La autorización recae en el microservicio, pero la restricción **DEBE** declararse en OpenAPI utilizando las siguientes extensiones:
-
+```yaml
+x-permiso: ms02:route_status:write   # un código, o una lista si la operación usa varios
+x-roles: [COORDINADOR, ADMIN]
 ```
-x-permiso: ms02:building:write
-x-roles: [ADMIN, COORDINADOR]
 
-```
+* La autorización la implementa cada MS en su código. Si se niega, la respuesta es `403 PROHIBIDO`.
 
-*(Esta metadata es documentacional; el MS debe implementar el control lógico de la matriz de permisos correspondiente en su código).*
+---
 
-## 4. Estructura de Error Estándar (`ErrorResponse`)
+## 7. Errores
 
-Toda respuesta HTTP `4xx` y `5xx` (del GW o MS) **DEBE** acatar el siguiente esquema.
-**Estrictamente prohibido:** Exponer stack traces, secretos, tokens, hashes o detalles de infraestructura.
+### 7.1 Esquema `ErrorResponse`
 
-**Esquema JSON:**
+Toda respuesta `4xx`/`5xx` del GW o de un MS **DEBE** tener exactamente estos cinco campos, todos obligatorios y nunca `null`:
 
-```
+```json
 {
   "status": 400,
   "codigo": "VALIDACION",
-  "mensaje": "Datos de entrada inválidos.",
-  "errores": [
-    {
-      "campo": "primer_nombre",
-      "mensaje": "El primer nombre debe tener entre 2 y 30 letras."
-    }
-  ],
+  "mensaje": "Datos inválidos.",
+  "errores": [{ "campo": "primer_nombre", "mensaje": "El primer nombre debe tener entre 2 y 30 letras." }],
   "correlation_id": "c19b472d-7a2a-4d3b-a12b-abcdef123456"
 }
-
 ```
 
-**Restricciones de Campos:**
+| Campo | Regla |
+|---|---|
+| `status` | Igual al código HTTP de la respuesta. |
+| `codigo` | Código del catálogo de estados y códigos, en `MAYUSCULAS_CON_GUION_BAJO`. |
+| `mensaje` | Texto seguro en español. |
+| `errores` | `[{campo, mensaje}]`; `[]` si no hay errores por campo. |
+| `correlation_id` | Idéntico al `X-Correlation-ID` recibido. |
 
-* `status` (int, obligatorio): Exactamente igual al HTTP status code.
+Está prohibido agregar campos (como `timestamp` o `error`) y exponer stack traces, secretos, tokens, hashes, IPs o nombres de contenedores.
 
-* `codigo` (string, obligatorio): Identificador estable en `SNAKE_CASE` (ej. `ERROR_INTERNO`).
+### 7.2 Catálogo de estados y códigos
 
-* `mensaje` (string, obligatorio): Texto seguro y descriptivo.
+| HTTP | `codigo` | Uso | Lo genera |
+|---|---|---|---|
+| 400 | `VALIDACION` | Formato o campos inválidos | GW / MS |
+| 400 | `CODIGO_INVALIDO` | Código de recuperación inválido o vencido | MS01 |
+| 401 | `NO_AUTENTICADO` | JWT o clave de servicio inválidos; cabeceras de identidad ausentes | GW / MS |
+| 401 | `CREDENCIALES_INCORRECTAS` | Login fallido | MS01 |
+| 403 | `PROHIBIDO` | Sin permiso; preflight CORS rechazado | GW / MS |
+| 403 | `CUENTA_INACTIVA` | Login de una cuenta inactiva | MS01 |
+| 404 | `NO_ENCONTRADO` | Recurso o ruta inexistente | GW / MS |
+| 405 | `METODO_NO_PERMITIDO` | Verbo no soportado por la ruta | MS |
+| 409 | `CONFLICTO` | Duplicado o conflicto de estado | MS |
+| 415 | `TIPO_NO_SOPORTADO` | `Content-Type` no soportado | MS |
+| 422 | `REGLA_NEGOCIO` | Viola una regla de negocio | MS |
+| 500 | `ERROR_INTERNO` | Falla no controlada | GW / MS |
+| 502 | `SERVICIO_NO_DISPONIBLE` | MS inalcanzable o error downstream no conforme | GW |
+| 504 | `TIEMPO_AGOTADO` | El MS supera el timeout del GW | GW |
 
-* `errores` (array, obligatorio): Lista de objetos `{campo, mensaje}`. Si es general, enviar `[]`.
+Un MS solo puede usar códigos adicionales si los declara en su OpenAPI.
 
-* `correlation_id` (string, obligatorio): Idéntico al header `X-Correlation-ID`.
+### 7.3 Reglas para los microservicios y el GW
 
-**Intervención del Gateway:**
-Si un MS devuelve un `ErrorResponse` mal formado, el GW lo enmascara devolviendo un `502 Bad Gateway` genérico y estandarizado, evitando fuga de datos.
+* **MS:** también los errores del framework **DEBEN** salir como `ErrorResponse`: ruta inexistente (404), método no soportado (405), `Content-Type` (415), tipo de parámetro inválido (400) y cabecera de identidad ausente (401). Esto se resuelve con un manejador global de excepciones.
+* **GW:** propaga sin cambios las respuestas `2xx`/`3xx`. Una respuesta `4xx`/`5xx` de un MS es **válida** si es JSON, tiene los cinco campos, `status` coincide con el código HTTP y `correlation_id` coincide con el de la petición:
+  * **Válida:** se propaga sin cambios.
+  * **Inválida:** el GW responde `502 SERVICIO_NO_DISPONIBLE` con un mensaje genérico y deja el detalle solo en su log.
 
-## 5. Matriz de Estados HTTP
+---
 
-| HTTP Code | Uso Normativo | Código de Error Sugerido (`codigo`) | 
-| ----- | ----- | ----- | 
-| `200` / `201` / `204` | Operación exitosa (OK / Creado / Sin Contenido). | *(No aplica el objeto ErrorResponse)* | 
-| `400 Bad Request` | Payload mal formado, campos inválidos o formato incorrecto. | `VALIDACION` / `CODIGO_INVALIDO` | 
-| `401 Unauthorized` | JWT ausente/inválido o cabeceras de identidad ausentes. | `NO_AUTENTICADO` / `CREDENCIALES_INCORRECTAS` | 
-| `403 Forbidden` | Autenticado pero sin los permisos funcionales requeridos. | `PROHIBIDO` / `CUENTA_INACTIVA` | 
-| `404 Not Found` | Recurso o ruta inexistente. | `NO_ENCONTRADO` | 
-| `405 Method Not Allowed` | Verbo HTTP no soportado por la ruta. | `METODO_NO_PERMITIDO` | 
-| `409 Conflict` | Conflicto de estado o dato duplicado. | `CONFLICTO` | 
-| `422 Unprocessable` | Payload sintácticamente correcto pero viola regla de negocio. | `REGLA_NEGOCIO` | 
-| `500 Internal Error` | Falla técnica no controlada en el servicio. | `ERROR_INTERNO` | 
-| `502 Bad Gateway` | Fallo de conexión o respuesta upstream mal formada. | `SERVICIO_NO_DISPONIBLE` | 
-| `504 Gateway Timeout` | Supera timeout estático del GW (3000 ms default). | `TIEMPO_AGOTADO` | 
+## 8. Correlación y logs
 
-*(El GW propaga los estados sin mutarlos, salvo en casos de caídas de red o timeouts).*
+* **`X-Correlation-ID`:** el GW conserva el valor recibido si es un UUID v4 válido y único; si no, genera uno nuevo (la correlación nunca causa un rechazo). Lo envía al MS y lo devuelve en **toda** respuesta.
+* **Cada MS DEBE:**
+  * leer el valor e incluirlo en cada línea de log;
+  * devolverlo en `correlation_id`;
+  * propagarlo en las llamadas internas y en los eventos de auditoría.
+* **Campos mínimos del log del GW:** `timestamp`, `level`, `correlation_id`, `method`, `path`, `status`, `duration_ms`, `upstream` (`ms01`…`ms08` o `gw`) y `origen` (`externo` o `ms01`…`ms08`). Nivel: `INFO` para 2xx/3xx, `WARN` para 4xx, `ERROR` para 5xx.
+* **Campos mínimos del log de un MS:** `timestamp`, `level`, `correlation_id`, `mensaje`.
+* **Prohibido registrar:** tokens, `Authorization`, `X-Service-Key`, contraseñas, códigos de recuperación y cuerpos con datos personales.
 
-## 6. Observabilidad: Logs y Correlación
+---
 
-### 6.1. Correlación (`X-Correlation-ID`)
+## 9. Paginación
 
-* Se exige un formato UUID v4 (ej. `c19b472d-7a2a-4d3b-a12b-abcdef123456`).
+Colecciones: query params `page` (desde 0, por defecto 0) y `size` (por defecto 20, mínimo 1, máximo 100). Está prohibido usar `limit`/`offset`. Respuesta:
 
-* Los microservicios **DEBEN** recuperar este valor de la petición entrante, incluirlo en la consola/salida de logs, y reenviarlo en cualquier llamada HTTP subsecuente (incluyendo eventos a MS08).
-
-### 6.2. Logs Técnicos
-
-* **Contenido Mínimo (GW):** Timestamp, Correlation ID, Method, Path, HTTP Status, Duration, Upstream Destination.
-
-* **Restricción de Seguridad:** **NO SE DEBEN** registrar tokens completos, payloads con PII (información personal), contraseñas o datos criptográficos bajo ninguna circunstancia.
-
-## 7. Paginación y Ciclo de Vida de Entidades
-
-### 7.1. Estándar de Paginación
-
-Endpoints que retornen colecciones masivas deben implementar los siguientes query parameters estrictos (prohibido usar `limit`/`offset`):
-
-* `page`: Índice basado en 0 (Default: 0).
-
-* `size`: Registros por página. (Default: 20, Min: 1, Max: 100).
-
-**Estructura de Respuesta Obligatoria:**
-
-```
-{
-  "contenido": [...],
-  "page": 0,
-  "size": 20,
-  "total_elementos": 150,
-  "total_paginas": 8
-}
-
+```json
+{ "contenido": [], "page": 0, "size": 20, "total_elementos": 150, "total_paginas": 8 }
 ```
 
-### 7.2. Inactivación Lógica
+## 10. Inactivación lógica
 
-Entidades maestras con concepto de estado (`ACTIVO`/`INACTIVO`) **DEBEN** utilizar mutaciones de estado en lugar de borrado físico (`DELETE`), a menos que la especificación de dominio dicte lo contrario.
+Las entidades con estado `ACTIVO`/`INACTIVO` se inactivan cambiando su estado, no con un `DELETE` físico, salvo que el dominio diga lo contrario.
 
-## 8. Monitoreo (Healthchecks)
+## 11. Healthcheck y Actuator
 
-* **Ruta estándar:** `GET /actuator/health`
+* **GW:** `GET /actuator/health` es público y responde `200 {"status":"UP"}` en `≤ 200 ms`, sin detalles y sin consultar a otros servicios. El resto de endpoints de Actuator (métricas, etc.) solo se exponen en el puerto de gestión interno `9090`, nunca a través de `8080`.
+* **MS:** `GET /actuator/health` solo en la red interna (el GW no lo enruta). Responde `200 {"status":"UP"}` o `503 {"status":"DOWN"}`, sin cascada a otros servicios ni detalles.
 
-* **Gateway:** Expuesto al exterior de forma pública. Retorna `200 OK` con payload `{"status":"UP"}` sin detalles.
+## 12. Auditoría (MS08)
 
-* **Microservicios:** Limitado a la red interna. Mismo payload `{"status":"UP"}` o `503 {"status":"DOWN"}` si falla.
+* El GW **no** audita. Cada MS emite los eventos de las acciones de su dominio.
+* **Transporte:** `POST /api/v1/audit/events` a través del GW (ruta interna), asíncrono y sin esperar el resultado. MS08 responde `202`. Sin reintentos ni colas propias. Si falla, solo se registra en el log del MS y la respuesta al usuario no cambia.
+* **Cuerpo del evento:**
 
-* **Restricciones:** Tiempo de respuesta objetivo `≤ 200 ms`. Prohibido realizar llamadas en cascada a otros servicios para determinar el healthcheck básico, ni exponer topologías o secretos en el payload.
+| Campo | Tipo | Regla |
+|---|---|---|
+| `usuario_id` | UUID \| null | Usuario que ejecuta la acción; `null` si es anónimo (p. ej. login con correo inexistente). |
+| `modulo` | string | `MS01` … `MS08`. |
+| `accion` | string | `MAYUSCULAS_CON_GUION_BAJO`. Cada MS publica su catálogo de acciones en su documentación. |
+| `recurso_afectado` | string \| null | `<tipo>:<id>`, p. ej. `usuario:3f6c2a9e-…`; `null` solo si no hay un recurso identificable. |
+| `resultado` | string | `EXITO` o `FALLO`. |
+| `fecha_hora` | string | ISO 8601 UTC. |
+| `correlation_id` | UUID | El de la petición. |
+| `detalle` | string \| null | Opcional: código genérico del motivo (p. ej. `CREDENCIALES_INCORRECTAS`). |
 
-## 9. Auditoría Funcional (Integración MS08)
+Está prohibido incluir contraseñas, hashes, tokens, códigos de recuperación o datos personales distintos de los ids.
 
-El Gateway **NO** realiza captura de analítica de negocio. Cada microservicio es responsable de emitir sus eventos de auditoría funcional directamente hacia MS08, cumpliendo este contrato:
+---
 
-* **Correlación:** Inyección del `X-Correlation-ID` en el evento.
+## 13. Decisiones abiertas
 
-* **Campos Obligatorios:** `usuario_id` (nullable si es anónimo), `modulo`, `accion` (ej. `CAMBIO_ESTADO_RUTA`), `recurso_afectado`, `fecha_hora` (ISO 8601 UTC), `resultado` (`EXITO`, `FALLO`).
+| # | Tema | Responsables | Estado |
+|---|---|---|---|
+| 1 | OpenAPI de MS08: confirmar `POST /api/v1/audit/events` y su respuesta `202` | MS08 | Pendiente |
+| 2 | Consulta de datos de usuario por otros MS (hoy `GET /users/{id}` es solo para ADMIN/AUDITOR) | MS01 + squads interesados | Pendiente |
+| 3 | Endpoint interno de MS05 para las solicitudes que vienen de MS04 | MS04 + MS05 | Pendiente |
+| 4 | Prefijos de MS02–MS08 en la tabla de rutas del GW | Cada squad + GW | Pendiente de su OpenAPI |
 
-* **Manejo de Fallos:** Los squads deben acatar la política de reintentos y tolerancia a fallos estipulada en el OpenAPI de MS08. Prohibido crear colas o endpoints alternativos (shadow-IT) no documentados.
+## Historial
+
+| Fecha | Cambio |
+|---|---|
+| 2026-10-24 | Unificados: timeout `3000 ms`, JWT `3600 s`, `sub` UUID, roles en orden alfabético. Se agregan las llamadas internas a través del GW, el `ErrorResponse` estricto con la regla del 502, el plan de puertos, el contrato del evento de auditoría y las decisiones abiertas. |
