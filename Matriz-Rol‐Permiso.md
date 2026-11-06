@@ -1,16 +1,15 @@
 # Matriz Rol–Permiso
 
-**Fuente única de permisos de CampusSeguro.** Origen: *Propuesta DOSW · CampusSeguro* (actores y funcionalidades). El catálogo de roles y las reglas de autorización transversales están en [Estándares](Estándares-de-Integración-y-Contratos-Transversales). MS01 la versiona en su código y no se edita en ejecución ([RN-MS01-14](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rn-ms01-14)). Cada cambio se acuerda con el squad dueño del módulo antes de editar la página y exige actualizar el `x-permiso`/`x-roles` de su OpenAPI.
+**Fuente única de permisos de CampusSeguro.** Origen: *Propuesta DOSW · CampusSeguro* (actores y funcionalidades). El catálogo de roles y las reglas de autorización transversales están en [Estándares](Estándares-de-Integración-y-Contratos-Transversales). MS01 la versiona en su código y no se edita en ejecución ([RN-MS01-14](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-05-gestión-de-roles-y-permisos)). Cada cambio se acuerda con el squad dueño del módulo antes de editar la página y exige actualizar el `x-permiso`/`x-roles` de su OpenAPI.
 
 ## Índice de Contenido
 1. [Convenciones](#convenciones)
-2. [Matriz por módulo](#matriz-por-modulo)
-3. [Reglas de aplicación](#reglas-de-aplicacion)
+2. [Matriz por módulo](#matriz-por-módulo)
+3. [Reglas de aplicación](#reglas-de-aplicación)
 4. [Supuestos a validar](#supuestos-a-validar)
 
 ---
 
-<a id="convenciones"></a>
 ## Convenciones
 
 * **Código de permiso:** `<ms>:<recurso>:<acción>` (p. ej. `ms02:building:write`). Estos mismos códigos van en el `x-permiso` del OpenAPI de cada MS y son los que devuelve `GET /api/v1/roles` de MS01 en `permisos`.
@@ -20,7 +19,6 @@
 
 ---
 
-<a id="matriz-por-modulo"></a>
 ## Matriz por módulo
 
 ### MS01 · Identidad y acceso
@@ -112,7 +110,6 @@
 
 ---
 
-<a id="reglas-de-aplicacion"></a>
 ## Reglas de aplicación
 
 * **MR-01 · Multi-rol:** un usuario con varios roles tiene la unión de sus permisos (RN-MS01-13). Ningún rol hereda a otro.
@@ -125,7 +122,6 @@
 
 ---
 
-<a id="supuestos-a-validar"></a>
 ## Supuestos a validar
 
 La propuesta no los define de forma explícita; se asumieron así:

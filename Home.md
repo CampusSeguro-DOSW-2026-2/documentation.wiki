@@ -16,7 +16,7 @@ Punto central de las reglas que comparten todos los squads. Un producto único, 
 |---|---|
 | Reglas transversales, matriz y guías de integración | Esta wiki |
 | Requerimientos, contrato OpenAPI y diagramas de cada MS | Repositorio [documentation](https://github.com/CampusSeguro-DOSW-2026-2/documentation) |
-| Requerimientos del API Gateway | Repositorio [api-gateway](https://github.com/CampusSeguro-DOSW-2026-2/api-gateway) (`docs/`), de forma temporal |
+| Requerimientos y contrato OpenAPI del API Gateway | Repositorio [documentation](https://github.com/CampusSeguro-DOSW-2026-2/documentation) (`api-gateway/`) |
 
 ## Cómo se cambia algo
 

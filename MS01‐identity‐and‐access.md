@@ -22,24 +22,7 @@ MS01 emite el JWT al hacer login. El Gateway lo valida y su servicio **nunca lo 
 
 No duplique datos personales en su base de datos: almacene solo el UUID (`X-User-Id`). Hoy, la consulta de otros usuarios (`GET /api/v1/users/{id}`) solo está permitida para `ADMIN` y `AUDITOR`. Si su servicio necesita mostrar datos de otros usuarios (p. ej. nombres de brigadistas), regístrelo en la decisión abierta n.º 2 de los [Estándares](Estándares-de-Integración-y-Contratos-Transversales).
 
-## 3. Endpoints (prefijo `/api/v1`)
+## 3. Endpoints y auditoría
 
-| Método | Ruta | Acceso | Permiso |
-|---|---|---|---|
-| `POST` | `/auth/register` | Público | — |
-| `POST` | `/auth/login` | Público | — |
-| `POST` | `/auth/password/forgot` | Público | — |
-| `POST` | `/auth/password/reset` | Público | — |
-| `POST` | `/auth/logout` | Todos los roles | `ms01:session:logout` |
-| `PUT` | `/users/me/password` | Todos los roles | `ms01:password:change` |
-| `GET` | `/users/me` | Todos los roles | `ms01:profile:read` |
-| `PUT` | `/users/me` | Todos los roles | `ms01:profile:write` |
-| `GET` | `/roles` | Todos (ADMIN recibe el catálogo completo) | `ms01:role:read_own` / `ms01:role:read_all` |
-| `GET` | `/users` | ADMIN, AUDITOR | `ms01:user:read` |
-| `GET` | `/users/{id}` | ADMIN, AUDITOR | `ms01:user:read` |
-| `PATCH` | `/users/status` | ADMIN | `ms01:user:status` |
-| `PATCH` | `/users/roles` | ADMIN | `ms01:user:roles` |
-
-## 4. Auditoría
-
-MS01 no expone endpoints de auditoría. Emite a MS08 (según los Estándares, `modulo: MS01`) las acciones `REGISTRO`, `LOGIN`, `LOGOUT`, `CAMBIO_ROL`, `CAMBIO_ESTADO`, `CAMBIO_CONTRASENA` y `RECUPERACION`. La consulta de esos eventos la ofrece MS08.
+* **Endpoints, acceso y permisos:** tabla en [`1_requirements.md` → API](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#api-ms01-identity-and-access). El contrato está en el [`swagger.yml`](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/api/swagger.yml).
+* **Auditoría:** MS01 no expone endpoints de auditoría. Las acciones que emite a MS08 están en [RNF-MS01-10](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#requerimientos-no-funcionales-rnf). La consulta de esos eventos la ofrece MS08.
