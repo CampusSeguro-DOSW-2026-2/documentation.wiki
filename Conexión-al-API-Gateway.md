@@ -140,3 +140,23 @@ curl -i https://<dominio del GW>/api/v1/<su prefijo> -H "Authorization: Bearer <
 | `504 TIEMPO_AGOTADO` en todas las solicitudes | El firewall no deja pasar la IP del GW, o Caddy no está arriba | Revise la regla de entrada y `docker compose ps` del borde |
 | `502` sin error TLS en Caddy | Caddy no llega a su MS (alias o puerto de `UPSTREAM_*`) | Revise el alias en la red `campus-edge` y el puerto del MS |
 | `421 Misdirected Request` | Se quitó `strict_sni_host insecure_off` del Caddyfile | Use la plantilla sin cambios |
+
+## 8. Entorno de prueba compartido
+
+GW y MS01 ya están desplegados en prueba. Puede integrarse contra ellos desde su PC antes de desplegar su MS:
+
+| Qué | Valor |
+|---|---|
+| URL base (prueba) | `https://<dominio del GW>:8443` |
+| Frontend local | Se acepta el origen `http://localhost:5173` (CORS) |
+| Producción | No se usa para pruebas |
+
+* **Usuarios de prueba:** regístrelos con `POST /api/v1/auth/register` (correo institucional). Para darles un rol distinto de `ESTUDIANTE`, pídaselo al dueño del GW, que es el administrador de MS01 en prueba.
+* **Token:** `POST /api/v1/auth/login` devuelve `token`. Envíelo como `Authorization: Bearer <token>`.
+* **Llamadas internas (MS → MS):** pida al dueño del GW la `GATEWAY_SERVICE_KEY` **de prueba** de su MS y envíela como `X-Service-Key`. Por ejemplo, MS03 y MS05 pueden consultar MS01:
+  ```bash
+  curl -i "https://<dominio del GW>:8443/api/v1/users/by-role?rol=BRIGADISTA" -H "X-Service-Key: <su clave de prueba>"
+  # [Windows]: curl.exe con los mismos argumentos
+  ```
+* **Sus propias rutas:** el GW responde `404` hasta que su MS esté desplegado y dado de alta (§2).
+* Los datos de prueba se pueden borrar en cualquier momento: no use datos reales.
