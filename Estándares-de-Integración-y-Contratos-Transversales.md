@@ -12,7 +12,7 @@ Los términos **DEBE** y **NO DEBE** son obligatorios.
 
 | Clave | Valor |
 |---|---|
-| Puerto externo del GW | `8080` (el único publicado) |
+| Puerto externo del GW | `8080` (el único publicado en Docker local). En la nube, `443` (producción) y `8443` (prueba) a través de su Caddy. |
 | Prefijo funcional | `/api/v1` |
 | Algoritmo JWT | `RS256` (RSA 2048) |
 | `iss` / `aud` | `ms01-identity-and-access` / `campusseguro` |
@@ -29,8 +29,10 @@ Los términos **DEBE** y **NO DEBE** son obligatorios.
 ## 2. Topología, puertos y enrutamiento
 
 * **Puerta única:** todo el tráfico externo (frontend, Postman, etc.) **e interno** (MS → MS) **DEBE** pasar por el GW. Los microservicios **NO DEBEN** llamarse directamente entre sí.
-* **Aislamiento:** solo se publica el puerto del GW. Los MS operan en la red interna (Docker).
-* **Destinos por ambiente:** las URI se configuran con variables de entorno. Está prohibido hardcodear URLs o usar `localhost` para llegar a otro contenedor.
+* **Aislamiento:** solo el GW recibe tráfico de afuera.
+  * **Docker local:** solo se publica el puerto del GW y los MS operan en la red interna.
+  * **Nube (cada servicio en su propia VM):** el firewall de cada MS solo acepta la IP del GW, y su Caddy exige el certificado de cliente del GW (mTLS). Todo viaja por HTTPS. Cómo conectar un MS: [Conexión al API Gateway](Conexión-al-API-Gateway).
+* **Destinos por ambiente:** las URI se configuran con variables de entorno. Está prohibido hardcodear URLs o usar `localhost` para llegar a otro contenedor. En la nube, el destino de un MS es `https://<IP de su VM>:443` en producción y `:8443` en prueba.
 
 | Servicio | Nombre DNS interno (= repositorio) | Puerto |
 |---|---|---|
@@ -127,7 +129,7 @@ Los términos **DEBE** y **NO DEBE** son obligatorios.
 El GW es el orquestador de todo el tráfico, así que toda llamada entre servicios queda trazada y sujeta a las mismas reglas.
 
 1. Cada MS tiene una clave secreta propia `GATEWAY_SERVICE_KEY` (aleatoria, ≥ 32 caracteres, en una variable de entorno). El GW conoce la clave de cada MS (`GW_SERVICE_KEY_MS01` … `GW_SERVICE_KEY_MS08`).
-2. El MS llama a `${GATEWAY_URL}/api/v1/...` con:
+2. El MS llama a `${GATEWAY_URL}/api/v1/...` (en la nube, `https://<dominio del GW>` en producción y `https://<dominio del GW>:8443` en prueba) con:
    * `X-Service-Key`: su clave.
    * `X-Correlation-ID`: el mismo que recibió.
    * `X-User-Id` y `X-User-Role`: los que recibió, sin modificarlos, si actúa en nombre de un usuario.
@@ -249,8 +251,8 @@ Las entidades con estado `ACTIVO`/`INACTIVO` se inactivan cambiando su estado, n
 
 ## 11. Healthcheck y Actuator
 
-* **GW:** `GET /actuator/health` es público y responde `200 {"status":"UP"}` en `≤ 200 ms`, sin detalles y sin consultar a otros servicios. El resto de endpoints de Actuator (métricas, etc.) solo se exponen en el puerto de gestión interno `9090`, nunca a través de `8080`.
-* **MS:** `GET /actuator/health` solo en la red interna (el GW no lo enruta). Responde `200 {"status":"UP"}` o `503 {"status":"DOWN"}`, sin cascada a otros servicios ni detalles.
+* **GW:** `GET /actuator/health` es público y responde `200 {"status":"UP"}` (o `503 {"status":"DOWN"}` si el propio GW no está sano) en `≤ 200 ms`, sin detalles y sin consultar a otros servicios. El resto de endpoints de Actuator (métricas, etc.) solo se exponen en el puerto de gestión interno `9090`, nunca a través de `8080`.
+* **MS:** `GET /actuator/health` solo en la red interna (el GW no lo enruta); en la nube se consulta desde la propia VM. Responde `200 {"status":"UP"}` o `503 {"status":"DOWN"}`, sin cascada a otros servicios ni detalles.
 
 ## 12. Auditoría (MS08)
 
@@ -288,3 +290,4 @@ Está prohibido incluir contraseñas, hashes, tokens, códigos de recuperación 
 |---|---|
 | 2026-10-24 | Unificados: timeout `3000 ms`, JWT `3600 s`, `sub` UUID, roles en orden alfabético. Se agregan las llamadas internas a través del GW, el `ErrorResponse` estricto con la regla del 502, el plan de puertos, el contrato del evento de auditoría y las decisiones abiertas. |
 | 2026-11-07 | Llamadas internas MS03 → MS01 y MS05 → MS01 (rutas internas de MS01). Se cierra la decisión abierta 2. |
+| 2026-11-08 | §11: el health del GW puede responder `503 {"status":"DOWN"}` (ya implementado). §1, §2, §5 y §11: despliegue en la nube con una VM por servicio, firewall por IP del GW, mTLS y HTTPS; guía [Conexión al API Gateway](Conexión-al-API-Gateway). |
