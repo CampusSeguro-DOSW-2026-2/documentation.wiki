@@ -146,6 +146,8 @@ El GW es el orquestador de todo el tráfico, así que toda llamada entre servici
 | MS06 → MS03 | Crear, activar y finalizar la alerta de un simulacro | Usuario ORGANIZADOR | Protegida (`ms03:alert:manage_drill`) |
 | MS04 → MS05 | Crear la solicitud de asistencia desde el check-in | Usuario que hace el check-in | Interna (`X-Service-Name: ms04`) |
 | MS01…MS07 → MS08 | Eventos de auditoría | Usuario si existe; si no, ninguna | Interna |
+| MS03 → MS01 | Resolver destinatarios de alertas (usuarios por id y por rol) | Ninguna | Interna (`X-Service-Name: ms03`) |
+| MS05 → MS01 | Consultar los usuarios con rol BRIGADISTA | Ninguna | Interna (`X-Service-Name: ms05`) |
 
 ---
 
@@ -276,7 +278,7 @@ Está prohibido incluir contraseñas, hashes, tokens, códigos de recuperación 
 | # | Tema | Responsables | Estado |
 |---|---|---|---|
 | 1 | OpenAPI de MS08: confirmar `POST /api/v1/audit/events` y su respuesta `202` | MS08 | Pendiente |
-| 2 | Consulta de datos de usuario por otros MS (hoy `GET /users/{id}` es solo para ADMIN/AUDITOR) | MS01 + squads interesados | Pendiente |
+| 2 | Consulta de datos de usuario por otros MS | MS01 + squads interesados | Resuelta (2026-11-07): rutas internas de MS01 `POST /api/v1/users/batch` y `GET /api/v1/users/by-role` (RF-MS01-09). Sin cambios en la Matriz. |
 | 3 | Endpoint interno de MS05 para las solicitudes que vienen de MS04 | MS04 + MS05 | Pendiente |
 | 4 | Prefijos de MS02–MS08 en la tabla de rutas del GW | Cada squad + GW | Pendiente de su OpenAPI |
 
@@ -285,3 +287,4 @@ Está prohibido incluir contraseñas, hashes, tokens, códigos de recuperación 
 | Fecha | Cambio |
 |---|---|
 | 2026-10-24 | Unificados: timeout `3000 ms`, JWT `3600 s`, `sub` UUID, roles en orden alfabético. Se agregan las llamadas internas a través del GW, el `ErrorResponse` estricto con la regla del 502, el plan de puertos, el contrato del evento de auditoría y las decisiones abiertas. |
+| 2026-11-07 | Llamadas internas MS03 → MS01 y MS05 → MS01 (rutas internas de MS01). Se cierra la decisión abierta 2. |

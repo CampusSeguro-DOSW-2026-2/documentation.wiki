@@ -20,7 +20,16 @@ MS01 emite el JWT al hacer login. El Gateway lo valida y su servicio **nunca lo 
 
 ## 2. Datos de usuario
 
-No duplique datos personales en su base de datos: almacene solo el UUID (`X-User-Id`). Hoy, la consulta de otros usuarios (`GET /api/v1/users/{id}`) solo está permitida para `ADMIN` y `AUDITOR`. Si su servicio necesita mostrar datos de otros usuarios (p. ej. nombres de brigadistas), regístrelo en la decisión abierta n.º 2 de los [Estándares](Estándares-de-Integración-y-Contratos-Transversales).
+No duplique datos personales en su base de datos: almacene solo el UUID (`X-User-Id`). Para obtener datos de otros usuarios desde su servicio use las rutas internas de MS01, a través del Gateway con su clave de servicio ([Estándares §5](Estándares-de-Integración-y-Contratos-Transversales)):
+
+| Ruta | Uso |
+|---|---|
+| `POST /api/v1/users/batch` | Hasta 100 usuarios por id. Devuelve `usuarios` y `no_encontrados`. |
+| `GET /api/v1/users/by-role?rol=…` | Usuarios con un rol, paginado (p. ej. todos los `BRIGADISTA`). |
+
+* Devuelven activos e inactivos: filtre por `estado`.
+* Su servicio debe estar autorizado en MS01 (hoy `ms03` y `ms05`). Para agregar otro, pídalo al squad de MS01 y registre la llamada en los Estándares §5.
+* Contrato: tag *Interno (servicios)* del [`swagger.yml`](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/api/swagger.yml).
 
 ## 3. Endpoints y auditoría
 
