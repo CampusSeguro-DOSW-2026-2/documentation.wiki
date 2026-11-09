@@ -18,7 +18,7 @@ Guía para cualquier squad (MS02 a MS08) que quiera conectar su microservicio al
 | URL del GW en **prueba** | `https://campusseguro-gw.northcentralus.cloudapp.azure.com:8443` |
 | URL del GW en **producción** | `https://campusseguro-gw.northcentralus.cloudapp.azure.com` |
 | IP del GW (para su firewall) | `135.232.229.138` |
-| Origen del frontend permitido en prueba | `http://localhost:5173` |
+| Origen del frontend permitido en prueba | `http://localhost:5173` y `https://campusseguroftest.z41.web.core.windows.net` |
 
 ## 1. Cómo funciona (en una línea por tramo)
 
