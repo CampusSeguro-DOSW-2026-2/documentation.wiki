@@ -1,162 +1,298 @@
 # Conexión al API Gateway en la nube
 
-Qué debe hacer cada squad para que su microservicio, desplegado en su propia VM (Azure o AWS), quede detrás del GW. **El código del MS no cambia**: sigue las reglas de los [Estándares](Estándares-de-Integración-y-Contratos-Transversales). Solo cambian el firewall y un Caddy de borde en su VM.
+Guía para cualquier squad (MS02 a MS08) que quiera conectar su microservicio al API Gateway (GW). Diga siempre su número de MS: en esta guía, `NN` es ese número (`05` para MS05) y `808N` su puerto ([Estándares §2](Estándares-de-Integración-y-Contratos-Transversales)).
 
-El GW es la única puerta:
-* El firewall de su VM solo acepta la IP del GW.
-* Su Caddy solo acepta conexiones que presenten el certificado de cliente del GW (mTLS).
+**Su squad solo hace cuatro cosas:**
+1. crear su VM con dos reglas de firewall;
+2. enviar un mensaje al equipo del GW;
+3. cargar variables y secretos en **su** repositorio;
+4. desplegar.
 
-Así nadie puede llegar directo a su MS ni falsificar `X-User-*` o `X-Service-Name`. Cada VM tiene dos entornos: **producción en `443`** y **prueba en `8443`**.
+**El equipo del GW hace el resto:** certificados, rutas en el GW, claves de servicio, roles de prueba, y les ayuda con el borde y el despliegue sin que tengan que entender el código del GW. Ante cualquier duda, **pida ayuda al equipo del GW** antes de improvisar.
 
-## 1. Qué entrega y qué recibe
+## 0. Datos del GW (cópielos tal cual)
 
-| Usted entrega al dueño del GW | Recibe del dueño del GW, por entorno (prueba y producción) |
+| Dato | Valor |
 |---|---|
-| La IP pública **estática** de su VM (Azure: IP Standard estática; AWS: Elastic IP) | `servidor.crt` y `servidor.key` (certificado de su MS, emitido para su IP) |
-| Los prefijos publicados en su `swagger.yml` | `ca.pem` (la CA que valida al GW) |
-| Sus rutas internas y quién las llama ([Estándares §5](Estándares-de-Integración-y-Contratos-Transversales)) | Su `GATEWAY_SERVICE_KEY` (distinta por entorno) |
-| El puerto interno de su MS (`808N`) | `GATEWAY_URL` y la IP del GW |
+| Dominio del GW | `campusseguro-gw.northcentralus.cloudapp.azure.com` |
+| URL del GW en **prueba** | `https://campusseguro-gw.northcentralus.cloudapp.azure.com:8443` |
+| URL del GW en **producción** | `https://campusseguro-gw.northcentralus.cloudapp.azure.com` |
+| IP del GW (para su firewall) | `135.232.229.138` |
+| Origen del frontend permitido en prueba | `http://localhost:5173` |
 
-`servidor.key` y `GATEWAY_SERVICE_KEY` son secretos:
-* van por un canal privado;
-* se guardan con permisos `600` en la VM o en GitHub Secrets;
-* **nunca** van al repositorio.
+## 1. Cómo funciona (en una línea por tramo)
 
-## 2. Alta de su MS en el GW (lo hace el dueño del GW)
+| Tramo | Cómo |
+|---|---|
+| Frontend o Postman → GW | HTTPS + JWT. El GW valida el token y le pasa a su MS `X-User-Id` y `X-User-Role`. |
+| GW → su MS | HTTPS con **mTLS** a la IP de su VM: `:8443` prueba, `:443` producción. Su firewall solo acepta la IP del GW y su Caddy de borde solo acepta el certificado del GW. |
+| Su MS → otro MS | **Siempre por el GW** (`GATEWAY_URL`), con su `X-Service-Key`. Nunca directo. |
 
-Con lo que usted entregó, el dueño del GW da de alta su MS. **Solo es configuración: la lógica de enrutamiento del GW no cambia.** Lo hace una sola vez, cuando su MS ya está desplegado en su VM: si la ruta apunta a una `MSnn_URI` que no existe, el GW no arranca.
+Su MS **no** hace CORS ni valida JWT: de eso se encarga el GW.
 
-| # | Qué agrega | Dónde | ¿Siempre? |
-|---|---|---|---|
-| 1 | Sus dos certificados de servidor: `infra/mtls/emitir-servidor.sh test msNN <IP>` y `… prod msNN <IP>` | Kit del GW (se los entrega a usted) | Sí |
-| 2 | `MSnn_URI=https://<IP de su VM>:8443` | Variable `GW_EXTRA_ENV` del Environment `gw-test` | Sí |
-| 3 | `MSnn_URI=https://<IP de su VM>:443` | Variable `GW_EXTRA_ENV` del Environment `gw-prod` | Sí |
-| 4 | Su ruta: `id`, `uri: ${MSnn_URI}` y los prefijos de su `swagger.yml` | `gateway.routes` de `application.yaml`, por PR a `develop` | Sí |
-| 5 | Sus rutas internas (método + ruta exacta) | `gateway.access.internal-routes` de `application.yaml`, en el mismo PR | Solo si tiene |
-| 6 | Su clave de servicio `GW_SERVICE_KEY_MSnn` | Secreto de `gw-test` y de `gw-prod` (una distinta por entorno) | Solo si llama a otros MS |
+## 2. Quién hace qué
 
-Ejemplo del PR para MS05 (los prefijos son los de su `swagger.yml`):
-
-```yaml
-gateway:
-  routes:
-    - id: ms01                       # sin cambios
-      ...
-    - id: ms05
-      uri: ${MS05_URI}
-      paths:
-        - /api/v1/<su prefijo>/**
-  access:
-    internal-routes:
-      ...                            # las existentes, sin cambios
-      - { method: POST, path: /api/v1/<su ruta interna> }   # solo si tiene
-```
-
-Reglas:
-* **Rutas protegidas:** no se declaran. Todo lo que no es público ni interno exige JWT.
-* **Rutas públicas:** solo las de los [Estándares §2](Estándares-de-Integración-y-Contratos-Transversales). Agregar una exige un PR en los Estándares.
-* **Prefijos:** solo los publicados en su `swagger.yml`. Si cambian, avise al dueño del GW para un nuevo PR.
-* **`GW_EXTRA_ENV` solo lleva las `MSnn_URI`.** No use `GATEWAY_ROUTES_N_*`: esas variables reemplazan la tabla de rutas completa, y cualquier ruta que se omita (por ejemplo, las de MS01) desaparece.
-* **Despliegue:** el merge a `develop` despliega `gw-test`. Producción se despliega a mano desde `main`.
-
-Mientras su MS no esté dado de alta, el GW responde `404 NO_ENCONTRADO` a sus prefijos.
-
-## 3. Firewall de su VM (Azure NSG = AWS Security Group)
-
-| Entrada | Origen | Para qué |
+| # | Su squad | Equipo del GW |
 |---|---|---|
-| `443/tcp` y `8443/tcp` | Solo `<IP del GW>/32` | Producción y prueba, a través de su Caddy |
-| `22/tcp` | Solo la IP de quien administra | SSH |
-| Nada más | — | Ni el `808N` del MS ni el `5432` de la BD |
+| 1 | Crea la VM con IP estática y el firewall (§3) | — |
+| 2 | Envía el mensaje de alta (§4) | Emite sus certificados, genera sus claves de servicio y se los entrega (§5) |
+| 3 | Instala Docker y el borde Caddy en su VM (§6). O le da acceso SSH temporal al equipo del GW, que lo hace por usted. | Le ayuda o lo hace por usted |
+| 4 | Carga sus variables y secretos en su repositorio (§7) | Le dice qué valores van |
+| 5 | Despliega su MS en su VM (§8) | Le ayuda a montar el despliegue automático (CI/CD) como el de MS01, si lo quiere |
+| 6 | Avisa que está desplegado | Da de alta su ruta en el GW, prueba y le confirma (§9) |
 
-## 4. Caddy de borde
+## 3. Crear la VM y el firewall (su squad)
 
-Copie a su VM las dos plantillas del repositorio del GW:
-* [`infra/caddy/Caddyfile.microservicio`](https://github.com/CampusSeguro-DOSW-2026-2/api-gateway/blob/develop/infra/caddy/Caddyfile.microservicio)
-* [`infra/caddy/docker-compose.microservicio.yml`](https://github.com/CampusSeguro-DOSW-2026-2/api-gateway/blob/develop/infra/caddy/docker-compose.microservicio.yml)
+| Campo | Valor |
+|---|---|
+| Sistema | **Ubuntu Server 24.04 LTS, x64** (no ARM) |
+| Tamaño | 2 vCPU y 4 GiB (Azure `Standard_B2s` o `B2ls_v2`; AWS `t3.medium`) |
+| Disco | 30 GiB |
+| IP pública | **Estática**. Azure: *Public IP › Assignment = Static*. AWS: *Elastic IP* asociada a la instancia. |
 
-Póngalas junto a la carpeta `certs/`:
+**Reglas de entrada.** No abra nada más: ni el `808N` de su MS ni el `5432` de su BD.
+
+| Puerto | Origen | Para qué |
+|---|---|---|
+| `22/tcp` | Solo su IP (*My IP address*) | SSH |
+| `443/tcp`, `8443/tcp` | Solo `135.232.229.138/32` | El GW: producción y prueba |
+
+* **Azure (NSG):** *Networking › Add inbound port rule*. Source: *IP Addresses* `135.232.229.138/32`; Destination: **Any**; Service: *Custom*; ports `443,8443`; Protocol: *TCP*; Action: *Allow*.
+* **AWS (Security Group):** *Inbound rules › Add rule*, dos reglas *Custom TCP* (`443` y `8443`) con Source *Custom* `135.232.229.138/32`.
+* **Salida:** déjela abierta, como viene por defecto.
+
+Si alguna vez cambia la IP de su VM, avise: hay que emitir certificados nuevos.
+
+## 4. Mensaje de alta al equipo del GW (su squad)
+
+Copie, complete y envíe este mensaje por un canal privado (mensaje directo):
 
 ```text
-certs/prod/servidor.crt  certs/prod/servidor.key  certs/prod/ca.pem
-certs/test/servidor.crt  certs/test/servidor.key  certs/test/ca.pem
+Alta en el GW
+- Microservicio: MSNN (<nombre del repositorio>)
+- IP estática de la VM: <IP>
+- Puerto interno del MS: 808N
+- Prefijos de rutas de nuestro swagger.yml: /api/v1/<prefijo>/**, ...
+- Rutas internas que exponemos (método + ruta exacta) y qué MS las llaman: <o "ninguna">
+- ¿Llamamos a otros MS por el GW? <sí: a cuáles rutas / no>
+- Entornos que vamos a usar: prueba, producción
+- ¿Necesitamos ayuda con el borde o el despliegue? <sí/no>
 ```
+
+Los prefijos y las rutas deben estar publicados en su `swagger.yml` del repositorio [documentation](https://github.com/CampusSeguro-DOSW-2026-2/documentation): el GW no enruta nada que no esté ahí.
+
+## 5. Qué recibe del equipo del GW
+
+Llega por un canal privado:
+
+| Qué | Para qué | Dónde lo guarda |
+|---|---|---|
+| Carpeta `certs/` con `prod/` y `test/`, cada una con `servidor.crt`, `servidor.key` y `ca.pem` | Su Caddy de borde (mTLS) | **Solo en su VM**, en `~/campusseguro/edge/certs/`. Nunca en el repositorio. |
+| `GATEWAY_SERVICE_KEY` de prueba y de producción (son distintas) | Llamar a otros MS por el GW | Secreto de GitHub (§7). Solo si su MS llama a otros. |
+| URL del GW | `GATEWAY_URL` | Variable de GitHub (§7), con el valor de §0 |
+
+## 6. Preparar la VM: Docker y borde Caddy (su squad, o el equipo del GW por usted)
+
+Por SSH en su VM. Usuario: Azure, el que eligió (p. ej. `azureuser`); AWS, `ubuntu`.
 
 ```bash
-# En la VM (Linux, por SSH). UPSTREAM_* = nombre y puerto de su MS en la red campus-edge
-UPSTREAM_PROD=ms05-prod:8085 UPSTREAM_TEST=ms05-test:8085 docker compose -f docker-compose.microservicio.yml up -d
+# 1. Docker (una vez). Luego salga de la sesión SSH y vuelva a entrar
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER"
+
+# 2. Borde Caddy con mTLS (una vez). Cambie NN y 808N por los suyos
+mkdir -p ~/campusseguro/edge && cd ~/campusseguro/edge
+curl -fsSLO https://raw.githubusercontent.com/CampusSeguro-DOSW-2026-2/api-gateway/develop/infra/caddy/Caddyfile.microservicio
+curl -fsSLO https://raw.githubusercontent.com/CampusSeguro-DOSW-2026-2/api-gateway/develop/infra/caddy/docker-compose.microservicio.yml
+printf 'UPSTREAM_PROD=msNN-prod:808N\nUPSTREAM_TEST=msNN-test:808N\n' > .env
 ```
 
-En el compose de cada entorno de su MS:
-* sin `ports`;
-* el servicio se une a la red del borde con su alias.
+Desde **su PC**, copie la carpeta `certs/` recibida (en Windows funciona igual en PowerShell):
+
+```bash
+scp -i <su-llave>.pem -r certs <usuario>@<IP de su VM>:~/campusseguro/edge/
+```
+
+De nuevo **en la VM**:
+
+```bash
+cd ~/campusseguro/edge
+chmod 600 certs/*/servidor.key
+docker compose -f docker-compose.microservicio.yml up -d
+docker compose -f docker-compose.microservicio.yml ps     # caddy: Up
+```
+
+Mientras su MS no esté desplegado, el borde responde `502` al GW. Es normal.
+
+**¿Prefiere que lo haga el equipo del GW?**
+1. Pídale su llave pública SSH.
+2. Agréguela en la VM con `echo "<llave pública>" >> ~/.ssh/authorized_keys`.
+3. Abra temporalmente el puerto `22` a la IP que le indiquen.
+4. Cuando terminen, quite la llave y la regla.
+
+## 7. Variables y secretos en su repositorio (su squad)
+
+En **su** repositorio de GitHub: *Settings › Environments*. Cree `msNN-test` (*Deployment branches*: `develop`) y `msNN-prod` (*Deployment branches*: `main`; *Required reviewers*: su líder). Cargue:
+
+| Nombre | Tipo | `msNN-test` | `msNN-prod` | ¿Cuándo? |
+|---|---|---|---|---|
+| `GATEWAY_URL` | Variable | `https://campusseguro-gw.northcentralus.cloudapp.azure.com:8443` | `https://campusseguro-gw.northcentralus.cloudapp.azure.com` | Siempre |
+| `GATEWAY_SERVICE_KEY` | Secreto | La de prueba que le entregó el GW | La de producción | Si llama a otros MS |
+| `DB_PASSWORD` | Secreto | `openssl rand -base64 24` | Otra distinta | Si tiene BD |
+| Las propias de su MS (correo, APIs externas, etc.) | Variable o secreto | — | — | Según su MS |
+
+Su repositorio también tiene que estar protegido:
+* **Si es público:** en *Settings › Actions › General › Fork pull request workflows from outside collaborators*, elija **Require approval for all external contributors**.
+* **Nunca suba al repositorio:** `certs/`, `*.key`, `*.pem`, `.env` ni claves. Agréguelos a su `.gitignore`.
+
+Su código lee todo por variables de entorno. Nada de URLs fijas ni `localhost` para llegar a otro servicio.
+
+## 8. Desplegar su MS (su squad, con ayuda del GW si la pide)
+
+Su MS se une a la red `campus-edge` de la VM con el alias `msNN-test` (prueba) o `msNN-prod` (producción). **No publica puertos**: solo el borde Caddy recibe tráfico.
+
+**Opción A, recomendada: despliegue automático como MS01.** Cada merge a `develop` despliega prueba y producción se lanza con un botón. El equipo del GW le ayuda a adaptar estos archivos del [repositorio de MS01](https://github.com/CampusSeguro-DOSW-2026-2/ms01-identity-and-access):
+* `.github/workflows/ci.yml`, `deploy.yml` y `deploy-prod.yml`;
+* `infra/deploy.sh` e `infra/docker-compose.prod.yml`.
+
+Usted solo pone las variables del §7 y registra un runner en su VM (*Settings › Actions › Runners › New self-hosted runner*, con la etiqueta `msNN`).
+
+**Opción B: manual en la VM.** En `~/campusseguro/msNN/test/` (y lo mismo en `prod/`), cree un `docker-compose.yml` y un `.env`:
 
 ```yaml
+# ~/campusseguro/msNN/test/docker-compose.yml
+name: msNN-test
 services:
-  ms05:
+  app:
+    build: ./repo                      # clon de su repositorio (debe tener Dockerfile)
+    restart: unless-stopped
+    env_file: .env                     # GATEWAY_URL, GATEWAY_SERVICE_KEY, DB_..., etc.
     networks:
+      interna:
       edge:
-        aliases: [ms05-prod]   # ms05-test en el stack de prueba
+        aliases: [msNN-test]           # msNN-prod en producción
+  # Solo si tiene BD: sin puertos publicados
+  db:
+    image: postgres:17.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: <su_bd>
+      POSTGRES_USER: <su_usuario>
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes: [datos:/var/lib/postgresql/data]
+    networks: [interna]
+volumes:
+  datos:
 networks:
+  interna:
   edge:
     name: campus-edge
     external: true
 ```
 
-No quite `strict_sni_host insecure_off` de la plantilla: el GW llega por IP, y sin esa línea Caddy responde `421`.
-
-## 5. Su microservicio
-
-* **Llamadas a otros MS:** solo a través de `GATEWAY_URL`:
-  * producción: `https://<dominio del GW>`;
-  * prueba: `https://<dominio del GW>:8443`.
-* **Cabeceras de esas llamadas:**
-  * `X-Service-Key` con su `GATEWAY_SERVICE_KEY`;
-  * el `X-Correlation-ID` que recibió;
-  * los `X-User-*` que recibió, si actúa por un usuario.
-* **Timeout de esas llamadas:** el de los Estándares §1.
-* **Sin CORS ni validación del JWT:** lee `X-User-Id`, `X-User-Role` y, en rutas internas, `X-Service-Name`.
-* **Health:** el GW no lo enruta. Se prueba dentro de la VM:
-  ```bash
-  docker run --rm --network campus-edge curlimages/curl:8.11.1 -s http://ms05-prod:8085/actuator/health
-  ```
-
-## 6. Verificación
-
 ```bash
-# Desde su PC: el acceso directo a su MS falla por timeout (el firewall solo acepta al GW)
-curl -m 5 -k https://<IP de su VM>:443/
-# A través del GW: sin token 401 NO_AUTENTICADO; con token, la respuesta de su MS
-curl -i https://<dominio del GW>/api/v1/<su prefijo>
-curl -i https://<dominio del GW>/api/v1/<su prefijo> -H "Authorization: Bearer <token>"
-# [Windows]: los mismos comandos con curl.exe
+cd ~/campusseguro/msNN/test
+git clone -b develop https://github.com/CampusSeguro-DOSW-2026-2/<su-repositorio>.git repo
+chmod 600 .env
+docker compose up -d --build
+# Comprobar dentro de la VM (el GW no enruta el health)
+docker run --rm --network campus-edge curlimages/curl:8.11.1 -s http://msNN-test:808N/actuator/health
 ```
 
-## 7. Errores frecuentes
+Debe responder `{"status":"UP"}`. Para actualizar: `cd repo && git pull && cd .. && docker compose up -d --build`. **Nunca** use `docker compose down -v`: borra la BD.
 
-| Síntoma (respuesta del GW) | Causa | Solución |
-|---|---|---|
-| `502 SERVICIO_NO_DISPONIBLE` y en el log de su Caddy un error TLS | El certificado no es de esa IP, la CA es la del otro entorno, o `prod` y `test` quedaron cruzados | Revise la carpeta `certs/` de cada entorno; si cambió la IP, pida un certificado nuevo |
-| `504 TIEMPO_AGOTADO` en todas las solicitudes | El firewall no deja pasar la IP del GW, o Caddy no está arriba | Revise la regla de entrada y `docker compose ps` del borde |
-| `502` sin error TLS en Caddy | Caddy no llega a su MS (alias o puerto de `UPSTREAM_*`) | Revise el alias en la red `campus-edge` y el puerto del MS |
-| `421 Misdirected Request` | Se quitó `strict_sni_host insecure_off` del Caddyfile | Use la plantilla sin cambios |
+## 9. Alta en el GW y verificación
 
-## 8. Entorno de prueba compartido
+Cuando su health responda `UP`, avise al equipo del GW:
+1. El equipo del GW agrega su ruta, su URI y sus claves, y redespliega el GW de prueba (unos 5 minutos).
+2. Le confirma, y usted verifica desde su PC:
 
-GW y MS01 ya están desplegados en prueba. Puede integrarse contra ellos desde su PC antes de desplegar su MS:
+```bash
+GW=https://campusseguro-gw.northcentralus.cloudapp.azure.com:8443
+# Directo a su VM: debe dar timeout (solo el GW entra)
+curl -m 5 -k https://<IP de su VM>:8443/
+# Por el GW, sin token: 401 NO_AUTENTICADO
+curl -i $GW/api/v1/<su prefijo>
+# Por el GW, con token (§10): la respuesta de su MS
+curl -i $GW/api/v1/<su prefijo> -H "Authorization: Bearer <token>"
+# [Windows]: use curl.exe con los mismos argumentos
+```
 
-| Qué | Valor |
-|---|---|
-| URL base (prueba) | `https://<dominio del GW>:8443` |
-| Frontend local | Se acepta el origen `http://localhost:5173` (CORS) |
-| Producción | No se usa para pruebas |
+Mientras su MS no esté dado de alta, el GW responde `404 NO_ENCONTRADO` a sus rutas.
 
-* **Usuarios de prueba:** regístrelos con `POST /api/v1/auth/register` (correo institucional). Para darles un rol distinto de `ESTUDIANTE`, pídaselo al dueño del GW, que es el administrador de MS01 en prueba.
-* **Token:** `POST /api/v1/auth/login` devuelve `token`. Envíelo como `Authorization: Bearer <token>`.
-* **Llamadas internas (MS → MS):** pida al dueño del GW la `GATEWAY_SERVICE_KEY` **de prueba** de su MS y envíela como `X-Service-Key`. Por ejemplo, MS03 y MS05 pueden consultar MS01:
+**Producción:** cuando prueba funcione, avise. El equipo del GW agrega su URI de producción y la lanza junto con la suya.
+
+## 10. Probar contra el entorno de prueba compartido
+
+GW y MS01 ya están desplegados en prueba. Puede integrarse desde su PC antes de desplegar su MS:
+* **Usuarios:** regístrelos con `POST $GW/api/v1/auth/register`, con correo `@escuelaing.edu.co` o `@mail.escuelaing.edu.co`. Para darles un rol distinto de `ESTUDIANTE`, envíe el `id` al equipo del GW.
+* **Token:** `POST $GW/api/v1/auth/login` con `{"correo":"...","contrasena":"..."}` devuelve `token`. Envíelo como `Authorization: Bearer <token>`.
+* **Llamadas internas a otro MS:** envíe su clave de prueba como `X-Service-Key`, el mismo `X-Correlation-ID` que recibió y, si actúa por un usuario, sus `X-User-Id` y `X-User-Role`. Ejemplo de MS03 o MS05 a MS01:
   ```bash
-  curl -i "https://<dominio del GW>:8443/api/v1/users/by-role?rol=BRIGADISTA" -H "X-Service-Key: <su clave de prueba>"
-  # [Windows]: curl.exe con los mismos argumentos
+  curl -i "$GW/api/v1/users/by-role?rol=BRIGADISTA" -H "X-Service-Key: <su clave de prueba>"
   ```
-* **Sus propias rutas:** el GW responde `404` hasta que su MS esté desplegado y dado de alta (§2).
-* Los datos de prueba se pueden borrar en cualquier momento: no use datos reales.
+* **Frontend local:** con `VITE_API_URL=$GW` en `http://localhost:5173`.
+* **Producción no se usa para pruebas.** Los datos de prueba se pueden borrar en cualquier momento: no use datos reales.
+
+## 11. Lo que su código debe cumplir
+
+Detalle en los [Estándares](Estándares-de-Integración-y-Contratos-Transversales):
+* Escucha en `808N` y expone `GET /actuator/health`.
+* Todo bajo `/api/v1/`, y solo las rutas de su `swagger.yml`.
+* **Rutas que requieren usuario:** lee `X-User-Id` y `X-User-Role` (roles separados por coma). Si faltan, responde `401 NO_AUTENTICADO`.
+* **Rutas internas:** lee `X-Service-Name` (`ms01`…`ms08`) para saber quién llama.
+* **Errores:** todos salen como `ErrorResponse` (§7 de los Estándares), incluidos los del framework.
+* **Llamadas a otros MS:** solo a `GATEWAY_URL`, con `X-Service-Key`, timeout de `2000 ms` y sin reintentar operaciones no idempotentes.
+* Sin CORS ni validación de JWT.
+
+## 12. Errores frecuentes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `404 NO_ENCONTRADO` en sus rutas | Su MS aún no está dado de alta, o el prefijo no coincide con el `swagger.yml` | Avise al equipo del GW (§9) |
+| `504 TIEMPO_AGOTADO` | El firewall no acepta `135.232.229.138`, o el borde está caído | Revise la regla de §3 y `docker compose ps` en `~/campusseguro/edge` |
+| `502 SERVICIO_NO_DISPONIBLE` | Su MS está caído o el alias no coincide con `UPSTREAM_*`; o el certificado no es de su IP, o prueba y producción quedaron cruzados | Health dentro de la VM (§8); logs del borde: `docker compose -f docker-compose.microservicio.yml logs` |
+| `401` en su MS con token válido | Su MS no lee `X-User-Id` / `X-User-Role` | §11 |
+| `403 PROHIBIDO` en una llamada interna | Su MS no está autorizado para esa ruta, o la clave es de otro entorno | Pida al equipo del GW que revise la ruta interna y use la clave del mismo entorno |
+| `421 Misdirected Request` | Se modificó el Caddyfile | Use la plantilla sin cambios |
+
+## 13. Resumen: dónde vive cada cosa
+
+| Qué | Dónde | Nunca en |
+|---|---|---|
+| Código, `Dockerfile` y compose sin secretos | Su repositorio | — |
+| `GATEWAY_URL`, `GATEWAY_SERVICE_KEY`, `DB_PASSWORD` y otros secretos | GitHub Environments `msNN-test` / `msNN-prod` (o el `.env` de la VM en la opción B) | El repositorio, chats públicos, capturas |
+| Certificados `servidor.crt`, `servidor.key`, `ca.pem` | Su VM: `~/campusseguro/edge/certs/` | El repositorio |
+| IP de su VM, prefijos y rutas internas | Mensaje al equipo del GW (§4) | — |
+| Su ruta, su URI y sus claves en el GW | Repositorio y Environments del GW (los gestiona el equipo del GW) | Su repositorio |
+
+---
+
+## Anexo: alta de un MS en el GW (solo el equipo del GW)
+
+Es solo configuración: la lógica de enrutamiento del GW no cambia. **Orden obligatorio:** si la ruta llega antes que su URI, el GW no arranca.
+
+| # | Qué | Dónde |
+|---|---|---|
+| 1 | Certificados: `infra/mtls/emitir-servidor.sh test msNN <IP>` y `… prod msNN <IP>`. Se entregan renombrados a `servidor.crt` / `servidor.key`, con el `ca.pem` de cada entorno. | Kit del GW |
+| 2 | Clave de servicio: `openssl rand -base64 48`, una por entorno | `GW_SERVICE_KEY_MSNN` en `gw-test` y `gw-prod`; se entrega al squad |
+| 3 | `MSNN_URI=https://<IP>:8443` | `GW_EXTRA_ENV` de `gw-test` |
+| 4 | `MSNN_URI=https://<IP>:443` | `GW_EXTRA_ENV` de `gw-prod` |
+| 5 | Ruta (`id`, `uri: ${MSNN_URI}`, prefijos del swagger) y rutas internas | `application.yaml`, PR a `develop` (el merge redespliega `gw-test`) |
+
+```yaml
+gateway:
+  routes:
+    - id: msNN
+      uri: ${MSNN_URI}
+      paths:
+        - /api/v1/<prefijo>/**
+  access:
+    internal-routes:
+      - { method: POST, path: /api/v1/<ruta interna> }   # solo si tiene
+```
+
+* `GW_EXTRA_ENV` solo lleva las `MSnn_URI`. **Nunca** `GATEWAY_ROUTES_N_*`: reemplazan la tabla de rutas completa y borran las de los demás MS.
+* **Rutas públicas:** solo las de los [Estándares §2](Estándares-de-Integración-y-Contratos-Transversales). Agregar una exige un PR en los Estándares.
+* **Rutas protegidas:** no se declaran. Todo lo que no es público ni interno exige JWT.
+* **Roles de prueba:** `PATCH $GW/api/v1/users/roles` con el token del administrador y `{"ids":["<id>"],"agregar":["BRIGADISTA"],"retirar":[]}`.
