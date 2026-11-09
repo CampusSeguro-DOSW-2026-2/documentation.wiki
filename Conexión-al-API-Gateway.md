@@ -63,6 +63,24 @@ Su MS **no** hace CORS ni valida JWT: de eso se encarga el GW.
 
 Si alguna vez cambia la IP de su VM, avise: hay que emitir certificados nuevos.
 
+### IP estática en AWS (Elastic IP)
+
+En AWS, la IP pública que EC2 asigna por defecto **cambia cada vez que la instancia se detiene y se vuelve a iniciar**, y los certificados del GW se emiten para su IP. Por eso su VM necesita una *Elastic IP*.
+
+1. *EC2 › Network & Security › Elastic IPs › Allocate Elastic IP address*. Use la misma región de la instancia y *Amazon's pool of IPv4 addresses*. Clic en *Allocate*.
+2. Seleccione la IP y elija *Actions › Associate Elastic IP address*. En *Resource type* ponga *Instance*, elija su instancia y su IP privada, y dé clic en *Associate*.
+3. En *EC2 › Instances*, compruebe que el *Public IPv4 address* de su instancia sea la Elastic IP.
+
+Equivalente con AWS CLI:
+
+```bash
+aws ec2 allocate-address --domain vpc                     # devuelve AllocationId y PublicIp
+aws ec2 associate-address --instance-id <i-...> --allocation-id <eipalloc-...>
+```
+
+* **Orden:** asóciela **antes** del mensaje de alta (§4). La Elastic IP es la que reporta al GW y la que usa para SSH (`ubuntu@<Elastic IP>`).
+* **Costo y limpieza:** AWS cobra cada IPv4 pública, esté asociada o no. Si elimina la VM, primero *Disassociate* y luego *Release* la Elastic IP.
+
 ## 4. Mensaje de alta al equipo del GW (su squad)
 
 Copie, complete y envíe este mensaje por un canal privado (mensaje directo):
@@ -151,55 +169,18 @@ Su código lee todo por variables de entorno. Nada de URLs fijas ni `localhost` 
 
 Su MS se une a la red `campus-edge` de la VM con el alias `msNN-test` (prueba) o `msNN-prod` (producción). **No publica puertos**: solo el borde Caddy recibe tráfico.
 
-**Opción A, recomendada: despliegue automático como MS01.** Cada merge a `develop` despliega prueba y producción se lanza con un botón. El equipo del GW le ayuda a adaptar estos archivos del [repositorio de MS01](https://github.com/CampusSeguro-DOSW-2026-2/ms01-identity-and-access):
+**Despliegue automático, como MS01.** Cada merge a `develop` despliega prueba y producción se lanza con un botón. El equipo del GW le ayuda a adaptar estos archivos del [repositorio de MS01](https://github.com/CampusSeguro-DOSW-2026-2/ms01-identity-and-access):
 * `.github/workflows/ci.yml`, `deploy.yml` y `deploy-prod.yml`;
 * `infra/deploy.sh` e `infra/docker-compose.prod.yml`.
 
 Usted solo pone las variables del §7 y registra un runner en su VM (*Settings › Actions › Runners › New self-hosted runner*, con la etiqueta `msNN`).
 
-**Opción B: manual en la VM.** En `~/campusseguro/msNN/test/` (y lo mismo en `prod/`), cree un `docker-compose.yml` y un `.env`:
-
-```yaml
-# ~/campusseguro/msNN/test/docker-compose.yml
-name: msNN-test
-services:
-  app:
-    build: ./repo                      # clon de su repositorio (debe tener Dockerfile)
-    restart: unless-stopped
-    env_file: .env                     # GATEWAY_URL, GATEWAY_SERVICE_KEY, DB_..., etc.
-    networks:
-      interna:
-      edge:
-        aliases: [msNN-test]           # msNN-prod en producción
-  # Solo si tiene BD: sin puertos publicados
-  db:
-    image: postgres:17.6-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: <su_bd>
-      POSTGRES_USER: <su_usuario>
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    volumes: [datos:/var/lib/postgresql/data]
-    networks: [interna]
-volumes:
-  datos:
-networks:
-  interna:
-  edge:
-    name: campus-edge
-    external: true
-```
-
 ```bash
-cd ~/campusseguro/msNN/test
-git clone -b develop https://github.com/CampusSeguro-DOSW-2026-2/<su-repositorio>.git repo
-chmod 600 .env
-docker compose up -d --build
 # Comprobar dentro de la VM (el GW no enruta el health)
 docker run --rm --network campus-edge curlimages/curl:8.11.1 -s http://msNN-test:808N/actuator/health
 ```
 
-Debe responder `{"status":"UP"}`. Para actualizar: `cd repo && git pull && cd .. && docker compose up -d --build`. **Nunca** use `docker compose down -v`: borra la BD.
+Debe responder `{"status":"UP"}`.
 
 ## 9. Alta en el GW y verificación
 
@@ -261,10 +242,14 @@ Detalle en los [Estándares](Estándares-de-Integración-y-Contratos-Transversal
 | Qué | Dónde | Nunca en |
 |---|---|---|
 | Código, `Dockerfile` y compose sin secretos | Su repositorio | — |
-| `GATEWAY_URL`, `GATEWAY_SERVICE_KEY`, `DB_PASSWORD` y otros secretos | GitHub Environments `msNN-test` / `msNN-prod` (o el `.env` de la VM en la opción B) | El repositorio, chats públicos, capturas |
+| `GATEWAY_URL`, `GATEWAY_SERVICE_KEY`, `DB_PASSWORD` y otros secretos | GitHub Environments `msNN-test` / `msNN-prod` | El repositorio, chats públicos, capturas |
 | Certificados `servidor.crt`, `servidor.key`, `ca.pem` | Su VM: `~/campusseguro/edge/certs/` | El repositorio |
 | IP de su VM, prefijos y rutas internas | Mensaje al equipo del GW (§4) | — |
 | Su ruta, su URI y sus claves en el GW | Repositorio y Environments del GW (los gestiona el equipo del GW) | Su repositorio |
+
+## 14. Despliegue del frontend
+
+El frontend son archivos estáticos: no usa VM, Caddy, mTLS, certificados ni `GATEWAY_SERVICE_KEY`. Se publica en el **sitio web estático de Azure Storage** y el navegador llama al GW por HTTPS con JWT. Del lado del GW solo hay que agregar su URL a `CORS_ALLOWED_ORIGINS`. Detalle completo en [Frontend — Despliegue en la nube](Frontend-despliegue-en-la-nube).
 
 ---
 
