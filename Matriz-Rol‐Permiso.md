@@ -82,15 +82,15 @@
 | `ms05:incident:read` | Consultar y dar seguimiento a incidentes |  |  |  | ✅ | ✅ |  |  | ✅ |
 | `ms05:incident:update` | Actualizar un incidente |  |  |  | ✅ | ✅ |  |  |  |
 
-### MS06 · Simulacros
+### MS06 · Eventos
 
 | Permiso | Descripción | EST | PROF | ADMTV | BRIG | COORD | ORG | ADMIN | AUD |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `ms06:drill:manage` | Crear y editar simulacros, escenario y participantes |  |  |  |  |  | ✅ |  |  |
-| `ms06:drill:execute` | Iniciar y terminar un simulacro |  |  |  |  |  | ✅ |  |  |
-| `ms06:drill:evaluate` | Evaluar un simulacro |  |  |  |  |  | ✅ |  |  |
-| `ms06:drill:read` | Consultar simulacros y su seguimiento |  |  |  |  | ✅ | ✅ |  | ✅ |
-| `ms06:drill:compare_report` | Comparar simulacros y consultar el informe final |  |  |  |  | ✅ | ✅ |  | ✅ |
+| `ms06:drill:manage` | Crear y editar evento, escenario y participantes |  |  |  |  | ✅ | ✅ |  |  |
+| `ms06:drill:execute` | Iniciar y terminar un evento|  |  |  |  | ✅ | ✅ |  |  |
+| `ms06:drill:evaluate` | Evaluar un evento|  |  |  |  | ✅ | ✅ |  |  |
+| `ms06:drill:read` | Consultar eventos y su seguimiento |  |  |  |  | ✅ | ✅ |  | ✅ |
+| `ms06:drill:compare_report` | Comparar eventos y consultar el informe final |  |  |  |  | ✅ | ✅ |  | ✅ |
 
 ### MS07 · Formación y asistente IA
 
