@@ -72,14 +72,14 @@
 
 | Permiso | Descripción | EST | PROF | ADMTV | BRIG | COORD | ORG | ADMIN | AUD |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `ms05:brigadier:assign` | Asignar brigadistas a edificios, zonas o puntos de encuentro |  |  |  |  | ✅ |  |  |  |
+| `ms05:brigadier:assign` | Asignar brigadistas a edificios, zonas o puntos de encuentro |  |  |  |  | ✅ | ✅ |  |  |
 | `ms05:panel:read_own` | Consultar las propias zonas y tareas asignadas |  |  |  | ✅ |  |  |  |  |
 | `ms05:assistance:read` | Consultar solicitudes de asistencia |  |  |  | ✅ | ✅ |  |  |  |
 | `ms05:assistance:register` | Registrar una solicitud de asistencia |  |  |  | ✅ | ✅ |  |  |  |
 | `ms05:assistance:assign` | Asignar una solicitud a un brigadista y cerrarla |  |  |  |  | ✅ |  |  |  |
 | `ms05:assistance:update_status` | Cambiar el estado de atención (en atención, resuelta) |  |  |  | ✅ | ✅ |  |  |  |
-| `ms05:incident:report` | Registrar un incidente con descripción y evidencia |  | ✅ |  | ✅ | ✅ |  |  |  |
-| `ms05:incident:read` | Consultar y dar seguimiento a incidentes |  |  |  | ✅ | ✅ |  |  | ✅ |
+| `ms05:incident:report` | Registrar un incidente con descripción y evidencia | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
+| `ms05:incident:read` | Consultar y dar seguimiento a incidentes |  |  |  | ✅ | ✅ | ✅ |  | ✅ |
 | `ms05:incident:update` | Actualizar un incidente |  |  |  | ✅ | ✅ |  |  |  |
 
 ### MS06 · Eventos
@@ -126,9 +126,9 @@
 
 La propuesta no los define de forma explícita; se asumieron así:
 
-1. El ADMIN no tiene permisos operativos de emergencia (alertas, check-in, brigadas, simulacros). Si también es parte de la comunidad, se le asigna un rol adicional.
+1. El ADMIN no tiene permisos operativos de emergencia (alertas, check-in, brigadas, simulacros), salvo reportar incidentes en MS05. Si también es parte de la comunidad, se le asigna un rol adicional.
 2. El AUDITOR es solo lectura: consulta históricos, indicadores y registros; sin check-in ni alertas.
 3. El COORDINADOR puede cambiar el estado de las rutas (incidente de ruta bloqueada), además del ADMIN.
-4. El PROFESOR puede reportar incidentes (la propuesta indica que “puede reportar su estado o incidentes”).
+4. Cualquier rol excepto el AUDITOR puede reportar incidentes y adjuntar su evidencia (acuerdo del squad de MS05); el BRIGADISTA también puede reportarlos a nombre de terceros. El ORGANIZADOR, igual que el COORDINADOR, asigna brigadistas y da seguimiento a los incidentes.
 5. Solo el ADMIN gestiona contenidos del centro de aprendizaje y la base de conocimiento del tutor.
 6. Todos los roles de comunidad (COM) pueden hacer check-in, recibir alertas y usar el tutor.
