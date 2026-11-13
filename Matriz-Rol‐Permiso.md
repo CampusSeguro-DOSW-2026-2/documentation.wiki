@@ -1,6 +1,6 @@
 # Matriz Rol–Permiso
 
-**Fuente única de permisos de CampusSeguro.** Origen: *Propuesta DOSW · CampusSeguro* (actores y funcionalidades). El catálogo de roles y las reglas de autorización transversales están en [Estándares](Estándares-de-Integración-y-Contratos-Transversales). MS01 la versiona en su código y no se edita en ejecución ([RN-MS01-14](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-05-gestión-de-roles-y-permisos)). Cada cambio se acuerda con el squad dueño del módulo antes de editar la página y exige actualizar el `x-permiso`/`x-roles` de su OpenAPI.
+**Fuente única de permisos de CampusSeguro.** Origen: *Propuesta DOSW · CampusSeguro* (actores y funcionalidades). Los roles iniciales y las reglas de autorización transversales están en [Estándares](Estándares-de-Integración-y-Contratos-Transversales). Esta página define los **códigos de permiso** (el catálogo, que MS01 versiona en su código y es de solo lectura) y la **asignación inicial** de permisos a los 8 roles iniciales. MS01 carga esa asignación como datos iniciales y, desde entonces, los roles y sus permisos se administran en ejecución con el permiso `ms01:role:manage` ([RF-MS01-10](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos), [RN-MS01-14](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-05-gestión-de-roles-y-permisos)): las columnas de cada rol muestran lo que tiene al desplegar, no necesariamente lo que tiene hoy. Cada cambio a un código de permiso o a la asignación inicial se acuerda con el squad dueño del módulo antes de editar la página y exige actualizar el `x-permiso` de su OpenAPI; un permiso nuevo exige además agregarlo al catálogo de MS01 ([MR-10](#reglas-de-aplicación)).
 
 ## Índice de Contenido
 1. [Convenciones](#convenciones)
@@ -12,10 +12,11 @@
 
 ## Convenciones
 
-* **Código de permiso:** `<ms>:<recurso>:<acción>` (p. ej. `ms02:building:write`). Estos mismos códigos van en el `x-permiso` del OpenAPI de cada MS y son los que devuelve `GET /api/v1/roles` de MS01 en `permisos`.
-* **Roles (8):** ESTUDIANTE · PROFESOR · ADMINISTRATIVO · BRIGADISTA · COORDINADOR · ORGANIZADOR · ADMIN · AUDITOR. Columnas: **EST** · **PROF** · **ADMTV** · **BRIG** · **COORD** · **ORG** · **ADMIN** · **AUD** (ADMTV = ADMINISTRATIVO).
+* **Código de permiso:** `<ms>:<recurso>:<acción>` (p. ej. `ms02:building:write`). Estos mismos códigos van en el `x-permiso` del OpenAPI de cada MS y son los que devuelve `GET /api/v1/roles` de MS01 en `permisos`. El catálogo completo, con la descripción de cada permiso, lo devuelve `GET /api/v1/permissions`.
+* **Roles iniciales (8):** ESTUDIANTE · PROFESOR · ADMINISTRATIVO · BRIGADISTA · COORDINADOR · ORGANIZADOR · ADMIN · AUDITOR. Son los que MS01 crea al desplegar; después el administrador puede crear otros roles y editar los permisos de cualquiera ([RF-MS01-10](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos)). **ESTUDIANTE y ADMIN son roles de sistema:** no se pueden borrar ni renombrar ([MR-09](#reglas-de-aplicación)). Columnas: **EST** · **PROF** · **ADMTV** · **BRIG** · **COORD** · **ORG** · **ADMIN** · **AUD** (ADMTV = ADMINISTRATIVO).
 * **✅** = permitido. Celda vacía = denegado (denegado por defecto).
 * **COM** (comunidad en campus) = EST, PROF, ADMTV, BRIG, COORD, ORG.
+* **Asignación inicial:** las columnas describen lo que cada rol inicial tiene al desplegar. Lo que un rol tiene en ejecución (incluidos los roles creados después) se consulta en `GET /api/v1/roles/details` de MS01 (`ms01:role:read_all`), no en esta página.
 
 ---
 
@@ -30,7 +31,8 @@
 | `ms01:password:change` | Cambiar la propia contraseña | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `ms01:session:logout` | Cerrar sesión | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `ms01:role:read_own` | Consultar los propios roles y sus permisos | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `ms01:role:read_all` | Consultar el catálogo completo de roles y permisos |  |  |  |  |  |  | ✅ |  |
+| `ms01:role:read_all` | Consultar el catálogo completo de roles, el detalle de cada rol y el catálogo de permisos |  |  |  |  |  |  | ✅ |  |
+| `ms01:role:manage` | Crear, renombrar, actualizar y borrar roles y asignarles permisos |  |  |  |  |  |  | ✅ |  |
 | `ms01:user:read` | Listar, buscar y consultar usuarios |  |  |  |  |  |  | ✅ |✅ |
 | `ms01:user:status` | Activar o inactivar usuarios |  |  |  |  |  |  | ✅ |  |
 | `ms01:user:roles` | Agregar o retirar roles a usuarios |  |  |  |  |  |  | ✅ |  |
@@ -115,10 +117,13 @@
 * **MR-01 · Multi-rol:** un usuario con varios roles tiene la unión de sus permisos (RN-MS01-13). Ningún rol hereda a otro.
 * **MR-02 · Alcance propio:** los permisos sobre datos propios (`*_own`, `ms01:profile:*`, `ms01:password:change`, `ms01:session:logout`, `ms04:checkin:*`, `ms04:assistance:request`, `ms07:quiz:take`) solo aplican a recursos del usuario identificado por `X-User-Id`.
 * **MR-03 · Alcance de brigadista:** `dashboard:read`, `assistance:read` y `assistance:update_status` del BRIG se limitan a sus zonas o solicitudes asignadas (lo valida MS04/MS05).
-* **MR-04 · Llamadas internas:** las llamadas entre servicios pasan por el Gateway y propagan la identidad original ([Estándares](Estándares-de-Integración-y-Contratos-Transversales)). Si el destino es una ruta **protegida**, se autoriza con esta matriz: por eso el ORG necesita `ms03:alert:manage_drill` (MS06 → MS03), que solo opera sobre alertas de tipo SIMULACRO. Si el destino es una ruta **interna**, se autoriza por servicio (`X-Service-Name`), no por esta matriz: por ejemplo, la solicitud de asistencia que MS04 envía a MS05 (`ms05:assistance:register` es solo para el registro manual de BRIG/COORD).
+* **MR-04 · Llamadas internas:** las llamadas entre servicios pasan por el Gateway y propagan la identidad original ([Estándares](Estándares-de-Integración-y-Contratos-Transversales)). Si el destino es una ruta **protegida**, se autoriza con los permisos de la identidad propagada (`X-User-Permission`, que para los roles iniciales parte de esta matriz): por eso el ORG necesita `ms03:alert:manage_drill` (MS06 → MS03), que solo opera sobre alertas de tipo SIMULACRO. Si el destino es una ruta **interna**, se autoriza por servicio (`X-Service-Name`), no por permisos: por ejemplo, la solicitud de asistencia que MS04 envía a MS05 (`ms05:assistance:register` es solo para el registro manual de BRIG/COORD).
 * **MR-05 · Sin autoescalamiento:** nadie modifica sus propios roles ni, siendo ADMIN, su propio estado (RN-MS01-12, RN-MS01-19).
-* **MR-06 · Vigencia:** un cambio de roles aplica en el siguiente token emitido (RN-MS01-09).
-* **MR-07 · Verificación:** cada microservicio autoriza sus endpoints leyendo `X-User-Role` (roles separados por coma) contra esta matriz y, si se niega, responde `403 PROHIBIDO`. El Gateway no autoriza por rol.
+* **MR-06 · Vigencia:** un cambio de los roles de un usuario, de los permisos de un rol o del estado de una cuenta corta las sesiones afectadas en pocos segundos (7 s como máximo) y el siguiente token emitido ya lo refleja ([RF-MS01-11](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-11-corte-de-sesión-por-cambios-de-acceso), RN-MS01-09). Los demás cambios (crear un rol, editar solo su descripción) no cortan sesiones.
+* **MR-07 · Verificación:** cada microservicio autoriza sus endpoints leyendo `X-User-Permission` (permisos separados por coma, ya con la unión de todos los roles del usuario) contra el `x-permiso` de la operación y, si falta, responde `403 PROHIBIDO`. No autoriza por nombre de rol ni por `x-roles`, porque los roles ya no son un conjunto fijo. El Gateway no autoriza por rol ni por permiso.
+* **MR-08 · Gestión de roles exclusiva de ADMIN:** `ms01:role:manage` pertenece solo a ADMIN y ADMIN siempre lo conserva; ningún otro rol puede tenerlo ([RN-MS01-30](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos)).
+* **MR-09 · Roles de sistema:** ESTUDIANTE y ADMIN no se pueden borrar ni renombrar, y su condición de sistema no cambia por la API ([RN-MS01-29](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos)). Los otros seis roles iniciales se pueden editar, renombrar y borrar.
+* **MR-10 · Permisos nuevos:** un permiso nuevo es una constante nueva en el catálogo de permisos de MS01 (un cambio de código acordado con el squad dueño del módulo), además de su fila en esta página y su `x-permiso` en el OpenAPI. No se asigna solo a ningún rol: en un despliegue nuevo lo carga la siembra y en uno existente el administrador lo concede con `PUT /api/v1/roles/{rol}/permissions`. Un código guardado en un rol que ya no existe en el catálogo se ignora al emitir el token, con un aviso en el log.
 
 ---
 

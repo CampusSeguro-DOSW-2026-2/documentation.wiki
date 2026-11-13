@@ -24,7 +24,7 @@ Guía para cualquier squad (MS02 a MS08) que quiera conectar su microservicio al
 
 | Tramo | Cómo |
 |---|---|
-| Frontend o Postman → GW | HTTPS + JWT. El GW valida el token y le pasa a su MS `X-User-Id` y `X-User-Role`. |
+| Frontend o Postman → GW | HTTPS + JWT. El GW valida el token y le pasa a su MS `X-User-Id`, `X-User-Role` y `X-User-Permission`. |
 | GW → su MS | HTTPS con **mTLS** a la IP de su VM: `:8443` prueba, `:443` producción. Su firewall solo acepta la IP del GW y su Caddy de borde solo acepta el certificado del GW. |
 | Su MS → otro MS | **Siempre por el GW** (`GATEWAY_URL`), con su `X-Service-Key`. Nunca directo. |
 
@@ -208,10 +208,11 @@ Mientras su MS no esté dado de alta, el GW responde `404 NO_ENCONTRADO` a sus r
 GW y MS01 ya están desplegados en prueba. Puede integrarse desde su PC antes de desplegar su MS:
 * **Usuarios:** regístrelos con `POST $GW/api/v1/auth/register`, con correo `@escuelaing.edu.co` o `@mail.escuelaing.edu.co`. Para darles un rol distinto de `ESTUDIANTE`, envíe el `id` al equipo del GW.
 * **Token:** `POST $GW/api/v1/auth/login` con `{"correo":"...","contrasena":"..."}` devuelve `token`. Envíelo como `Authorization: Bearer <token>`.
-* **Llamadas internas a otro MS:** envíe su clave de prueba como `X-Service-Key`, el mismo `X-Correlation-ID` que recibió y, si actúa por un usuario, sus `X-User-Id` y `X-User-Role`. Ejemplo de MS03 o MS05 a MS01:
+* **Llamadas internas a otro MS:** envíe su clave de prueba como `X-Service-Key`, el mismo `X-Correlation-ID` que recibió y, si actúa por un usuario, sus `X-User-Id`, `X-User-Role` y `X-User-Permission`. Ejemplo de MS03 o MS05 a MS01:
   ```bash
   curl -i "$GW/api/v1/users/by-role?rol=BRIGADISTA" -H "X-Service-Key: <su clave de prueba>"
   ```
+* **Cambios de roles o permisos:** si un administrador cambia los roles de un usuario, los permisos de un rol o el estado de una cuenta, el token anterior deja de aceptarse en 7 segundos como máximo (`401 NO_AUTENTICADO`). Vuelva a iniciar sesión para obtener un token con los datos nuevos.
 * **Frontend local:** con `VITE_API_URL=$GW` en `http://localhost:5173`.
 * **Producción no se usa para pruebas.** Los datos de prueba se pueden borrar en cualquier momento: no use datos reales.
 
@@ -220,7 +221,7 @@ GW y MS01 ya están desplegados en prueba. Puede integrarse desde su PC antes de
 Detalle en los [Estándares](Estándares-de-Integración-y-Contratos-Transversales):
 * Escucha en `808N` y expone `GET /actuator/health`.
 * Todo bajo `/api/v1/`, y solo las rutas de su `swagger.yml`.
-* **Rutas que requieren usuario:** lee `X-User-Id` y `X-User-Role` (roles separados por coma). Si faltan, responde `401 NO_AUTENTICADO`.
+* **Rutas que requieren usuario:** lee `X-User-Id`, `X-User-Role` y `X-User-Permission` (los dos últimos, valores separados por coma) y autoriza con los permisos de `X-User-Permission` contra el `x-permiso` de la operación. Si faltan, responde `401 NO_AUTENTICADO`; si falta el permiso, `403 PROHIBIDO`. Los roles ya no son un conjunto fijo: no los compare por nombre ([Estándares §6](Estándares-de-Integración-y-Contratos-Transversales)).
 * **Rutas internas:** lee `X-Service-Name` (`ms01`…`ms08`) para saber quién llama.
 * **Errores:** todos salen como `ErrorResponse` (§7 de los Estándares), incluidos los del framework.
 * **Llamadas a otros MS:** solo a `GATEWAY_URL`, con `X-Service-Key`, timeout de `2000 ms` y sin reintentar operaciones no idempotentes.
@@ -233,7 +234,8 @@ Detalle en los [Estándares](Estándares-de-Integración-y-Contratos-Transversal
 | `404 NO_ENCONTRADO` en sus rutas | Su MS aún no está dado de alta, o el prefijo no coincide con el `swagger.yml` | Avise al equipo del GW (§9) |
 | `504 TIEMPO_AGOTADO` | El firewall no acepta `135.232.229.138`, o el borde está caído | Revise la regla de §3 y `docker compose ps` en `~/campusseguro/edge` |
 | `502 SERVICIO_NO_DISPONIBLE` | Su MS está caído o el alias no coincide con `UPSTREAM_*`; o el certificado no es de su IP, o prueba y producción quedaron cruzados | Health dentro de la VM (§8); logs del borde: `docker compose -f docker-compose.microservicio.yml logs` |
-| `401` en su MS con token válido | Su MS no lee `X-User-Id` / `X-User-Role` | §11 |
+| `401` en su MS con token válido | Su MS no lee `X-User-Id` / `X-User-Role` / `X-User-Permission` | §11 |
+| `401 NO_AUTENTICADO` con un token que antes funcionaba | Un cambio de roles, permisos o estado cortó la sesión | Inicie sesión de nuevo (§10) |
 | `403 PROHIBIDO` en una llamada interna | Su MS no está autorizado para esa ruta, o la clave es de otro entorno | Pida al equipo del GW que revise la ruta interna y use la clave del mismo entorno |
 | `421 Misdirected Request` | Se modificó el Caddyfile | Use la plantilla sin cambios |
 

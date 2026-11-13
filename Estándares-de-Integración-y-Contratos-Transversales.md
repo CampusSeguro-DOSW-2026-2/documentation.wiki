@@ -18,6 +18,7 @@ Los términos **DEBE** y **NO DEBE** son obligatorios.
 | `iss` / `aud` | `ms01-identity-and-access` / `campusseguro` |
 | Vigencia del JWT | `3600 s` (60 min) |
 | Tolerancia de reloj | `30 s` |
+| Consulta de cortes de sesión (GW → MS01) | Cada `4 s`, con timeout de `3 s` (un corte se aplica en `7 s` como máximo); la instantánea cubre los últimos `3700 s` |
 | Timeout GW → MS | `3000 ms` |
 | Timeout del cliente HTTP en llamadas internas | `2000 ms` |
 | Correlación | UUID v4 en `X-Correlation-ID` |
@@ -47,7 +48,7 @@ Los términos **DEBE** y **NO DEBE** son obligatorios.
 | MS08 | `ms08-analytics-and-audit` | `8088` |
 
 * **Rutas:** todo endpoint funcional vive bajo `/api/v1/`. El GW reenvía método, ruta, query params y cuerpo **sin modificarlos**; solo cambia las cabeceras técnicas.
-* **Contrato primero:** el GW solo enruta lo que está publicado en el OpenAPI del MS en el [repositorio documentation](https://github.com/CampusSeguro-DOSW-2026-2/documentation). Está prohibido inventar rutas o prefijos.
+* **Contrato primero:** el GW solo enruta lo que está publicado en el OpenAPI del MS en el [repositorio documentation](https://github.com/CampusSeguro-DOSW-2026-2/documentation). Está prohibido inventar rutas o prefijos. Excepción: las rutas del tag *Interno (Gateway)* de un OpenAPI (hoy `GET /api/v1/internal/session-cuts` de MS01) las consume el propio GW y no se publican a través de él.
 * **Política de acceso por ruta:**
 
 | Política | Quién puede llamar | Credencial exigida por el GW |
@@ -79,12 +80,12 @@ Los términos **DEBE** y **NO DEBE** son obligatorios.
 
 ## 3. Autenticación de usuarios (JWT)
 
-**Flujo:** el usuario inicia sesión **una vez** en MS01 (`POST /auth/login`) y recibe un JWT con vigencia de 60 min. En cada petición lo envía como `Authorization: Bearer <JWT>`. El GW verifica la firma **localmente** con la llave pública (no consulta a MS01) e inyecta la identidad en cabeceras. Al expirar el token, el usuario vuelve a iniciar sesión (no hay refresh token).
+**Flujo:** el usuario inicia sesión **una vez** en MS01 (`POST /auth/login`) y recibe un JWT con vigencia de 60 min. En cada petición lo envía como `Authorization: Bearer <JWT>`. El GW verifica la firma **localmente** con la llave pública (no consulta a MS01 en cada petición; solo consulta cada pocos segundos los cortes de sesión, ver más abajo) e inyecta la identidad en cabeceras. Al expirar el token, o cuando un corte de sesión lo invalida, el usuario vuelve a iniciar sesión (no hay refresh token).
 
 | Componente | Responsabilidad |
 |---|---|
 | MS01 | **Único emisor** del JWT. Firma con la llave privada. |
-| GW | **Único verificador** (firma y claims). No crea ni renueva tokens. |
+| GW | **Único verificador** (firma y claims) y quien aplica los cortes de sesión que publica MS01. No crea ni renueva tokens. |
 | MS01–MS08 | **NO DEBEN** recibir ni validar el JWT. Confían en las cabeceras del GW. |
 
 **Contenido del token:**
@@ -95,12 +96,13 @@ Los términos **DEBE** y **NO DEBE** son obligatorios.
 | Header `kid` | Informativo; el GW no lo usa en esta versión. |
 | `iss` / `aud` | Ver valores globales. |
 | `sub` | UUID del usuario (el mismo `id` de la API de MS01). |
-| `roles` | Arreglo no vacío de roles del catálogo, en orden alfabético. |
+| `roles` | Arreglo no vacío de nombres de rol, en orden alfabético. Cada nombre usa mayúsculas, dígitos y guion bajo, empieza con una letra y tiene de 2 a 30 caracteres. Los roles son datos de MS01 y ya no son un conjunto fijo. Un usuario tiene como máximo 50 roles. |
+| `permissions` | Arreglo no vacío de permisos con formato `ms<dos dígitos>:<recurso>:<acción>`: la unión de los permisos de todos los roles del usuario al emitir el token, sin repetidos y en orden alfabético. |
 | `iat` / `exp` | Epoch en segundos. `exp − iat ≤ 3600`. |
 | `email`, `jti` | MS01 los emite; el GW no los usa. |
 
-* El GW rechaza con `401 NO_AUTENTICADO` todo token ausente, mal formado o expirado, con firma inválida, `iss`/`aud` incorrectos, `sub` que no sea UUID, `roles` vacío, o vigencia mayor a 3600 s. Aplica la tolerancia de reloj de los valores globales.
-* **Sin revocación:** un cambio de rol o de estado, el logout o el cambio de contraseña se aplican a partir del siguiente token. La ventana máxima es de 60 min.
+* El GW rechaza con `401 NO_AUTENTICADO` todo token ausente, mal formado o expirado, con firma inválida, `iss`/`aud` incorrectos, `sub` que no sea UUID, `roles` o `permissions` ausente, vacío o con formato inválido, vigencia mayor a 3600 s, o un `iat` anterior al corte de sesión del usuario o de alguno de sus roles. Aplica la tolerancia de reloj de los valores globales.
+* **Corte de sesión:** un cambio de los roles de un usuario, de los permisos de un rol o del estado de una cuenta corta las sesiones afectadas. MS01 registra el corte (`valido_desde`) y el GW lo consulta cada 4 s (7 s como máximo hasta que se aplica; [RF-MS01-11](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-11-corte-de-sesión-por-cambios-de-acceso), [detalle técnico](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/3_jwt-spec.md)): rechaza con `401 NO_AUTENTICADO`, con el mensaje genérico de siempre, todo token con `iat` estrictamente menor que el corte del usuario o de alguno de sus roles. El `iat` del token y el corte salen de la hora de la base de datos de MS01, un solo reloj para todas sus instancias: el GW solo los compara. Si MS01 no responde, el GW conserva los últimos cortes y sigue aceptando los tokens válidos. El logout y el cambio de contraseña no cortan la sesión: el token sigue válido hasta vencer (máximo 60 min).
 * **Llaves:** un solo par RSA. La privada solo está en MS01 (`JWT_PRIVATE_KEY`) y la pública en el GW (`JWT_PUBLIC_KEY`), ambas fuera del repositorio. **Sin rotación en esta versión:** cambiar de llave exige desplegar MS01 y el GW juntos, e invalida los tokens vigentes.
 
 ---
@@ -111,16 +113,17 @@ Los términos **DEBE** y **NO DEBE** son obligatorios.
 |---|---|---|
 | `Authorization` | Cliente → GW | `Bearer <JWT>`. El GW **la elimina** antes de reenviar, incluso en rutas públicas. |
 | `X-User-Id` | GW → MS | `sub` del JWT o, en llamadas internas, el valor propagado por el MS llamante. |
-| `X-User-Role` | GW → MS | Roles separados por coma, sin espacios, en orden alfabético. Ej.: `BRIGADISTA,ESTUDIANTE`. |
+| `X-User-Role` | GW → MS | Roles separados por coma, sin espacios, en orden alfabético. Ej.: `BRIGADISTA,ESTUDIANTE`. Informativa: para autorizar se usa `X-User-Permission` (§6). |
+| `X-User-Permission` | GW → MS | Permisos separados por coma, sin espacios, en orden alfabético: el claim `permissions`. Ej.: `ms04:checkin:write,ms07:content:read`. |
 | `X-Correlation-ID` | Transversal | UUID v4. |
 | `X-Service-Key` | MS → GW | Clave de servicio. El GW **la elimina** y nunca la reenvía. |
 | `X-Service-Name` | GW → MS | Solo en llamadas internas: `ms01`…`ms08`, derivado de la clave. |
 
-1. **Sanitización:** en toda petición externa, el GW elimina (sin distinguir mayúsculas/minúsculas) cualquier `X-User-Id`, `X-User-Role` o `X-Service-Name` enviado por el cliente.
+1. **Sanitización:** en toda petición externa, el GW elimina (sin distinguir mayúsculas/minúsculas) cualquier `X-User-Id`, `X-User-Role`, `X-User-Permission` o `X-Service-Name` enviado por el cliente.
 2. **Rutas públicas:** el GW no inyecta identidad.
-3. **Rutas protegidas e internas:** el MS **DEBE** exigir `X-User-Id` y `X-User-Role` cuando su operación requiera usuario. Si faltan, responde `401 NO_AUTENTICADO`.
+3. **Rutas protegidas e internas:** el MS **DEBE** exigir `X-User-Id`, `X-User-Role` y `X-User-Permission` cuando su operación requiera usuario. Si faltan, responde `401 NO_AUTENTICADO`.
 4. **OpenAPI de cada MS:** documenta estas cabeceras como `parameters` y **NO DEBE** declarar `bearerAuth`.
-5. **Pruebas locales sin GW:** se envían `X-User-Id` y `X-User-Role` manualmente (Postman, cURL).
+5. **Pruebas locales sin GW:** se envían `X-User-Id`, `X-User-Role` y `X-User-Permission` manualmente (Postman, cURL).
 
 ---
 
@@ -132,12 +135,12 @@ El GW es el orquestador de todo el tráfico, así que toda llamada entre servici
 2. El MS llama a `${GATEWAY_URL}/api/v1/...` (en la nube, `https://<dominio del GW>` en producción y `https://<dominio del GW>:8443` en prueba) con:
    * `X-Service-Key`: su clave.
    * `X-Correlation-ID`: el mismo que recibió.
-   * `X-User-Id` y `X-User-Role`: los que recibió, sin modificarlos, si actúa en nombre de un usuario.
+   * `X-User-Id`, `X-User-Role` y `X-User-Permission`: los que recibió, sin modificarlos, si actúa en nombre de un usuario.
 3. El GW valida la clave (comparación en tiempo constante), elimina `X-Service-Key`, inyecta `X-Service-Name`, conserva los `X-User-*` enviados (si tienen formato válido) y **no exige JWT**.
    * Clave inválida: `401 NO_AUTENTICADO`.
    * `Authorization` y `X-Service-Key` en la misma petición: `400 VALIDACION`.
 4. El MS destino autoriza así:
-   * **Ruta protegida:** por `X-User-Role` contra la matriz.
+   * **Ruta protegida:** por `X-User-Permission` contra el `x-permiso` de la operación.
    * **Ruta interna:** por `X-Service-Name`.
 5. El MS llamante usa un timeout de cliente de `2000 ms` y no reintenta operaciones no idempotentes. Si la llamada falla, responde con su propio `ErrorResponse` y nunca reenvía tal cual el cuerpo del otro servicio.
 
@@ -150,21 +153,25 @@ El GW es el orquestador de todo el tráfico, así que toda llamada entre servici
 | MS01…MS07 → MS08 | Eventos de auditoría | Usuario si existe; si no, ninguna | Interna |
 | MS03 → MS01 | Resolver destinatarios de alertas (usuarios por id y por rol) | Ninguna | Interna (`X-Service-Name: ms03`) |
 | MS05 → MS01 | Consultar los usuarios con rol BRIGADISTA | Ninguna | Interna (`X-Service-Name: ms05`) |
+| GW → MS01 | Consultar cada 4 s los cortes de sesión (`GET /api/v1/internal/session-cuts`) | Ninguna | Interna, solo para el GW (`X-Service-Name: gateway`) |
+
+La llamada GW → MS01 sale del propio GW hacia MS01, por la misma conexión mTLS con la que le reenvía las peticiones: no pasa por el flujo de claves de servicio de arriba, porque el GW es el origen. El GW fija `X-Service-Name: gateway`, MS01 solo acepta ese valor en esa ruta y la ruta no se publica a través del GW.
 
 ---
 
 ## 6. Roles y permisos
 
-* **Catálogo (inmutable, en MAYÚSCULAS):** `ESTUDIANTE`, `PROFESOR`, `ADMINISTRATIVO`, `BRIGADISTA`, `COORDINADOR`, `ORGANIZADOR`, `ADMIN`, `AUDITOR`. `ADMIN` es el identificador del actor *Administrador*. Están prohibidos los alias y las variaciones.
-* **Matriz:** la página [Matriz Rol‐Permiso](Matriz-Rol‐Permiso) es la única fuente de los permisos (`<ms>:<recurso>:<acción>`). Un usuario con varios roles tiene la unión de sus permisos.
-* **OpenAPI:** cada operación protegida declara metadatos que **DEBEN** coincidir exactamente con la matriz:
+* **Roles iniciales (en MAYÚSCULAS):** `ESTUDIANTE`, `PROFESOR`, `ADMINISTRATIVO`, `BRIGADISTA`, `COORDINADOR`, `ORGANIZADOR`, `ADMIN`, `AUDITOR`. `ADMIN` es el identificador del actor *Administrador*. MS01 los crea al desplegar; para ellos están prohibidos los alias y las variaciones.
+* **Roles en ejecución:** los roles son datos de MS01. Con el permiso `ms01:role:manage` (exclusivo de `ADMIN`) el administrador crea roles, los edita, cambia sus permisos y borra o renombra los que no son de sistema (MS01 recorta los espacios del nombre y lo pasa a mayúsculas); `ESTUDIANTE` y `ADMIN` son de sistema y no se pueden borrar ni renombrar ([RF-MS01-10](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos)). La lista vigente la da `GET /api/v1/roles/details` de MS01. Por eso ningún MS debe asumir un conjunto fijo de nombres de rol.
+* **Matriz y catálogo de permisos:** la página [Matriz Rol‐Permiso](Matriz-Rol‐Permiso) es la única fuente de los códigos de permiso (`<ms>:<recurso>:<acción>`) y de su asignación **inicial** a los roles iniciales. El catálogo de permisos es de solo lectura (una constante por código en MS01); lo que cada rol tiene en ejecución es dato de MS01 y lo edita el administrador. Un usuario con varios roles tiene la unión de sus permisos.
+* **OpenAPI:** cada operación protegida declara `x-permiso`, que **DEBE** ser un código de la matriz. `x-roles` es opcional e informativo (los roles iniciales que tienen el permiso al desplegar): no se compara con nada ni se usa para autorizar.
 
 ```yaml
 x-permiso: ms02:route_status:write   # un código, o una lista si la operación usa varios
-x-roles: [COORDINADOR, ADMIN]
+x-roles: [COORDINADOR, ADMIN]         # opcional, informativo
 ```
 
-* La autorización la implementa cada MS en su código. Si se niega, la respuesta es `403 PROHIBIDO`.
+* La autorización la implementa cada MS en su código, con los permisos de `X-User-Permission` (ya son la unión de los de todos los roles del usuario). Si falta el permiso exigido, la respuesta es `403 PROHIBIDO`. El MS no consulta a MS01 para autorizar.
 
 ---
 
@@ -206,9 +213,9 @@ Está prohibido agregar campos (como `timestamp` o `error`) y exponer stack trac
 | 403 | `CUENTA_INACTIVA` | Login de una cuenta inactiva | MS01 |
 | 404 | `NO_ENCONTRADO` | Recurso o ruta inexistente | GW / MS |
 | 405 | `METODO_NO_PERMITIDO` | Verbo no soportado por la ruta | MS |
-| 409 | `CONFLICTO` | Duplicado o conflicto de estado | MS |
+| 409 | `CONFLICTO` | Duplicado o conflicto de estado (p. ej. nombre de rol repetido, renombrar o borrar un rol de sistema) | MS |
 | 415 | `TIPO_NO_SOPORTADO` | `Content-Type` no soportado | MS |
-| 422 | `REGLA_NEGOCIO` | Viola una regla de negocio | MS |
+| 422 | `REGLA_NEGOCIO` | Viola una regla de negocio (p. ej. dar `ms01:role:manage` a un rol que no es ADMIN) | MS |
 | 500 | `ERROR_INTERNO` | Falla no controlada | GW / MS |
 | 502 | `SERVICIO_NO_DISPONIBLE` | MS inalcanzable o error downstream no conforme | GW |
 | 504 | `TIEMPO_AGOTADO` | El MS supera el timeout del GW | GW |
@@ -291,3 +298,4 @@ Está prohibido incluir contraseñas, hashes, tokens, códigos de recuperación 
 | 2026-10-24 | Unificados: timeout `3000 ms`, JWT `3600 s`, `sub` UUID, roles en orden alfabético. Se agregan las llamadas internas a través del GW, el `ErrorResponse` estricto con la regla del 502, el plan de puertos, el contrato del evento de auditoría y las decisiones abiertas. |
 | 2026-11-07 | Llamadas internas MS03 → MS01 y MS05 → MS01 (rutas internas de MS01). Se cierra la decisión abierta 2. |
 | 2026-11-08 | §11: el health del GW puede responder `503 {"status":"DOWN"}` (ya implementado). §1, §2, §5 y §11: despliegue en la nube con una VM por servicio, firewall por IP del GW, mTLS y HTTPS; guía [Conexión al API Gateway](Conexión-al-API-Gateway). |
+| 2026-11-10 | Roles y permisos flexibles ([RF-MS01-10](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos) y [RF-MS01-11](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-11-corte-de-sesión-por-cambios-de-acceso)): los roles pasan a ser datos de MS01 y los administra el administrador (§6). Nuevo claim `permissions` y cabecera `X-User-Permission` (§3, §4, §5). El corte de sesión reemplaza a la «sin revocación» (§3) y el GW consulta cada 4 s la ruta interna de MS01 (§1, §5). `x-roles` pasa a ser informativo y la Matriz queda como asignación inicial. |

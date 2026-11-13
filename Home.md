@@ -5,7 +5,7 @@ Punto central de las reglas que comparten todos los squads. Un producto único, 
 ## Orden de lectura
 
 1. **[Estándares de Integración y Contratos Transversales](Estándares-de-Integración-y-Contratos-Transversales):** reglas obligatorias para el Gateway y MS01–MS08 (puertos, JWT, cabeceras, llamadas internas, errores, logs, paginación, auditoría). Es la única fuente de esos valores.
-2. **[Matriz Rol‐Permiso](Matriz-Rol‐Permiso):** qué puede hacer cada rol en cada microservicio.
+2. **[Matriz Rol‐Permiso](Matriz-Rol‐Permiso):** los códigos de permiso de cada microservicio y su asignación inicial a los roles.
 3. **[Conexión al API Gateway en la nube](Conexión-al-API-Gateway):** guía paso a paso para conectar su MS al GW: datos del GW, VM y firewall, qué enviar y recibir, variables de su repositorio, despliegue y verificación.
 4. **Guía de integración de cada microservicio:**
    * [MS01 — Identidad y acceso](MS01‐identity‐and‐access)

@@ -11,12 +11,19 @@ MS01 emite el JWT al hacer login. El Gateway lo valida y su servicio **nunca lo 
 | Cabecera | Ejemplo | Uso en su servicio |
 |---|---|---|
 | `X-User-Id` | `3f6c2a9e-8b1d-4c7a-9e2f-1a5b7c9d0e42` | UUID del usuario. Guárdelo como referencia (p. ej. quién hizo el check-in). |
-| `X-User-Role` | `BRIGADISTA,ESTUDIANTE` | Roles separados por coma. Autorice con la [Matriz Rol‐Permiso](Matriz-Rol‐Permiso). |
+| `X-User-Role` | `BRIGADISTA,ESTUDIANTE` | Roles separados por coma. Informativa: no autorice por el nombre del rol, porque los roles ya no son un conjunto fijo. |
+| `X-User-Permission` | `ms04:checkin:write,ms07:content:read` | Permisos separados por coma: la unión de los permisos de todos los roles del usuario. **Autorice con esta cabecera**, contra el `x-permiso` de su operación. Los códigos y su asignación inicial a los roles están en la [Matriz Rol‐Permiso](Matriz-Rol‐Permiso). |
 | `X-Correlation-ID` | `c19b472d-7a2a-4d3b-a12b-abcdef123456` | Inclúyalo en sus logs, errores y llamadas salientes. |
 
-* Si faltan `X-User-Id` o `X-User-Role` en un endpoint protegido, responda `401 NO_AUTENTICADO`.
-* Un cambio de roles o de estado se refleja cuando el usuario vuelve a iniciar sesión (máximo 60 min).
-* **Pruebas locales:** no necesita MS01 ni un JWT; envíe las cabeceras a mano desde Postman.
+* Si faltan `X-User-Id`, `X-User-Role` o `X-User-Permission` en un endpoint protegido, responda `401 NO_AUTENTICADO`. Si el usuario no tiene el permiso que exige la operación, responda `403 PROHIBIDO`.
+* Un cambio de los roles de un usuario, de los permisos de un rol o del estado de una cuenta corta su sesión en 7 segundos como máximo: el Gateway responde `401 NO_AUTENTICADO` y el usuario inicia sesión de nuevo. Su servicio no tiene que hacer nada ni consultar a MS01 para autorizar. El logout y el cambio de contraseña no cortan la sesión.
+* **Pruebas locales:** no necesita MS01 ni un JWT; envíe las tres cabeceras a mano desde Postman.
+
+### Roles y permisos: lo que cambia para su servicio
+
+* Los roles son datos de MS01: el administrador puede crear roles, cambiar sus permisos y borrar o renombrar los que no son de sistema (`ESTUDIANTE` y `ADMIN` no). No dependa de una lista fija de nombres de rol. Un usuario puede tener hasta 50 roles y `DETAILS` es un nombre reservado que ningún rol puede usar.
+* Un permiso es un código `ms<NN>:<recurso>:<acción>` del catálogo de MS01, de solo lectura. Para un permiso nuevo de su servicio: agréguelo a la Matriz y a su `x-permiso`, y pida al squad de MS01 que lo sume al catálogo. Después el administrador lo concede a los roles que correspondan.
+* El catálogo vigente de permisos está en `GET /api/v1/permissions` y los roles con sus permisos en `GET /api/v1/roles/details`, ambos con `ms01:role:read_all`.
 
 ## 2. Datos de usuario
 
@@ -33,5 +40,6 @@ No duplique datos personales en su base de datos: almacene solo el UUID (`X-User
 
 ## 3. Endpoints y auditoría
 
+* **Gestión de roles y catálogo de permisos:** [RF-MS01-10](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos) (rutas `/api/v1/roles` y `/api/v1/permissions`). **Corte de sesión:** [RF-MS01-11](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-11-corte-de-sesión-por-cambios-de-acceso).
 * **Endpoints, acceso y permisos:** tabla en [`1_requirements.md` → API](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#api-ms01-identity-and-access). El contrato está en el [`swagger.yml`](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/api/swagger.yml).
 * **Auditoría:** MS01 no expone endpoints de auditoría. Las acciones que emite a MS08 están en [RNF-MS01-10](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#requerimientos-no-funcionales-rnf). La consulta de esos eventos la ofrece MS08.
