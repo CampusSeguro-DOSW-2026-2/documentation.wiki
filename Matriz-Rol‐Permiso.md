@@ -41,15 +41,15 @@
 
 | Permiso | Descripción | EST | PROF | ADMTV | BRIG | COORD | ORG | ADMIN | AUD |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `ms02:campus:read` | Consultar edificios, pisos, espacios y zonas seguras (puntos de encuentro) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `ms02:campus:read` | Consultar campus, zonas abiertas, edificios, pisos, espacios, salidas, escaleras, zonas seguras (puntos de encuentro) e imágenes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `ms02:route:read` | Consultar la ruta de evacuación recomendada y listar o ver las rutas de evacuación | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `ms02:preventive_info:read` | Consultar información preventiva por edificio o espacio | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `ms02:building:write` | Crear, modificar e inactivar edificios y pisos |  |  |  |  |  |  | ✅ |  |
+| `ms02:building:write` | Crear, modificar e inactivar campus, zonas abiertas, edificios, pisos, salidas, escaleras (sin su disponibilidad), imágenes y recomendaciones preventivas |  |  |  |  |  |  | ✅ |  |
 | `ms02:space:write` | Gestionar espacios |  |  |  |  |  |  | ✅ |  |
 | `ms02:safe_zone:write` | Gestionar zonas seguras y puntos de encuentro (un mismo recurso) |  |  |  |  |  |  | ✅ |  |
 | `ms02:route:write` | Asociar espacios con rutas de evacuación y modificar su descripción o destino |  |  |  |  |  |  | ✅ |  |
-| `ms02:route_status:write` | Cambiar el estado de una ruta (disponible, bloqueada, restringida) |  |  |  |  | ✅ |  | ✅ |  |
-| `ms02:qr:manage` | Asociar códigos QR a zonas o edificios (opcional) |  |  |  |  |  |  | ✅ |  |
+| `ms02:route_status:write` | Cambiar el estado de una ruta (disponible, bloqueada, restringida) y la disponibilidad de una escalera (bloquearla o habilitarla) |  |  |  |  | ✅ |  | ✅ |  |
+| `ms02:qr:manage` | Generar el código QR de espacios, salidas y zonas seguras |  |  |  |  |  |  | ✅ |  |
 
 ### MS03 · Alertas y emergencias
 
@@ -137,3 +137,5 @@ La propuesta no los define de forma explícita; se asumieron así:
 4. Cualquier rol excepto el AUDITOR puede reportar incidentes y adjuntar su evidencia (acuerdo del squad de MS05); el BRIGADISTA también puede reportarlos a nombre de terceros. El ORGANIZADOR, igual que el COORDINADOR, asigna brigadistas y da seguimiento a los incidentes.
 5. Solo el ADMIN gestiona contenidos del centro de aprendizaje y la base de conocimiento del tutor.
 6. Todos los roles de comunidad (COM) pueden hacer check-in, recibir alertas y usar el tutor.
+7. Las escaleras no tienen un permiso propio: se gestionan con los permisos de edificios y rutas.
+8. Las recomendaciones preventivas no tienen un permiso propio: se crean y modifican con el permiso de edificios y se consultan con el permiso de información preventiva.
