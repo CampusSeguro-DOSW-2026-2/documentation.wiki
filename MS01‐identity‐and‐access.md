@@ -22,7 +22,7 @@ MS01 emite el JWT al hacer login. El Gateway lo valida y su servicio **nunca lo 
 ### Roles y permisos: lo que cambia para su servicio
 
 * Los roles son datos de MS01: el administrador puede crear roles, cambiar sus permisos y borrar o renombrar los que no son de sistema (`ESTUDIANTE` y `ADMIN` no). No dependa de una lista fija de nombres de rol. Un usuario puede tener hasta 50 roles y `DETAILS` es un nombre reservado que ningún rol puede usar.
-* Un permiso es un código `ms<NN>:<recurso>:<acción>` del catálogo de MS01, de solo lectura. Para un permiso nuevo de su servicio: agréguelo a la Matriz y a su `x-permiso`, y pida al squad de MS01 que lo sume al catálogo. Después el administrador lo concede a los roles que correspondan.
+* Un permiso es un código `ms<NN>:<recurso>:<acción>` del catálogo, que vive en la base de datos de MS01 y es de solo lectura: ninguna ruta lo modifica. Para un permiso nuevo de su servicio: agréguelo a la Matriz y a su `x-permiso`; el responsable de la base de datos lo suma al catálogo a partir de la Matriz, y quítelo de la Matriz cuando su servicio deje de exigirlo para que se retire. Después el administrador concede el permiso nuevo a los roles que correspondan.
 * El catálogo vigente de permisos está en `GET /api/v1/permissions` y los roles con sus permisos en `GET /api/v1/roles/details`, ambos con `ms01:role:read_all`.
 
 ## 2. Datos de usuario
