@@ -56,9 +56,9 @@
 | Permiso | Descripción | EST | PROF | ADMTV | BRIG | COORD | ORG | ADMIN | AUD |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | `ms03:alert:receive` | Recibir alertas y confirmar su recepción | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |  |
-| `ms03:alert:manage` | Crear, programar, activar, segmentar, modificar y finalizar alertas de cualquier tipo |  |  |  |  | ✅ |  |  |  |
+| `ms03:alert:manage` | Crear, programar, activar, segmentar, modificar y finalizar alertas de cualquier tipo |  | ✅ |  |  | ✅ | ✅ |  |  |
 | `ms03:alert:manage_drill` | Igual que el anterior, solo para alertas de tipo SIMULACRO (originadas desde MS06) |  |  |  |  |  | ✅ |  |  |
-| `ms03:alert:read_history` | Consultar el historial de alertas |  |  |  |  | ✅ | ✅ |  | ✅ |
+| `ms03:alert:read_history` | Consultar el historial de alertas | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ### MS04 · Evacuación y check-in
 
