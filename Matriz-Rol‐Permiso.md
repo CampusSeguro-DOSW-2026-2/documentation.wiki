@@ -88,11 +88,16 @@
 
 | Permiso | Descripción | EST | PROF | ADMTV | BRIG | COORD | ORG | ADMIN | AUD |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `ms06:drill:manage` | Crear y editar evento, escenario y participantes |  |  |  |  | ✅ | ✅ |  |  |
-| `ms06:drill:execute` | Iniciar y terminar un evento|  |  |  |  | ✅ | ✅ |  |  |
-| `ms06:drill:evaluate` | Evaluar un evento|  |  |  |  | ✅ | ✅ |  |  |
-| `ms06:drill:read` | Consultar eventos y su seguimiento |  |  |  |  | ✅ | ✅ |  | ✅ |
-| `ms06:drill:compare_report` | Comparar eventos y consultar el informe final |  |  |  |  | ✅ | ✅ |  | ✅ |
+| `ms06:drill:manage` | Crear y editar evento con tipo `SIMULACRO`, escenario y participantes |  |  |  |  |  | ✅ |  |  |
+| `ms06:drill:execute` | Iniciar y terminar un evento con tipo `SIMULACRO`|  |  |  |  |  | ✅ |  |  |
+| `ms06:drill:evaluate` | Evaluar un evento con tipo `SIMULACRO`|  |  |  |  |  | ✅ |  |  |
+| `ms06:drill:read` | Consultar eventos con tipo `SIMULACRO` y su seguimiento |  |  |  |  |  | ✅ |  | ✅ |
+| `ms06:drill:compare_report` | Comparar eventos con tipo `SIMULACRO` y consultar el informe final |  |  |  |  |  | ✅ |  | ✅ |
+| `ms06:real_event:manage` | Crear y editar evento real (sin tipo `SIMULACRO`), escenario y participantes |  |  |  |  | ✅ |  |  |  |
+| `ms06:real_event:execute` | Iniciar y terminar un evento real (sin tipo `SIMULACRO`)|  |  |  |  | ✅ |  |  |  |
+| `ms06:real_event:evaluate` | Evaluar un evento real (sin tipo `SIMULACRO`)|  |  |  |  | ✅ |  |  |  |
+| `ms06:real_event:read` | Consultar eventos reales (sin tipo `SIMULACRO`) y su seguimiento |  |  |  |  | ✅ |  |  | ✅ |
+| `ms06:real_event:compare_report` | Comparar eventos reales (sin tipo `SIMULACRO`) y consultar el informe final |  |  |  |  | ✅ |  |  | ✅ |
 
 ### MS07 · Formación y asistente IA
 
