@@ -62,6 +62,8 @@ Los términos **DEBE** y **NO DEBE** son obligatorios.
 | Método | Ruta | Servicio |
 |---|---|---|
 | `POST` | `/api/v1/auth/register` | MS01 |
+| `POST` | `/api/v1/auth/register/verify` | MS01 |
+| `POST` | `/api/v1/auth/register/resend` | MS01 |
 | `POST` | `/api/v1/auth/login` | MS01 |
 | `POST` | `/api/v1/auth/password/forgot` | MS01 |
 | `POST` | `/api/v1/auth/password/reset` | MS01 |
@@ -207,7 +209,7 @@ Está prohibido agregar campos (como `timestamp` o `error`) y exponer stack trac
 | HTTP | `codigo` | Uso | Lo genera |
 |---|---|---|---|
 | 400 | `VALIDACION` | Formato o campos inválidos | GW / MS |
-| 400 | `CODIGO_INVALIDO` | Código de recuperación inválido o vencido | MS01 |
+| 400 | `CODIGO_INVALIDO` | Código de recuperación o de verificación del registro inválido o vencido | MS01 |
 | 401 | `NO_AUTENTICADO` | JWT o clave de servicio inválidos; cabeceras de identidad ausentes | GW / MS |
 | 401 | `CREDENCIALES_INCORRECTAS` | Login fallido | MS01 |
 | 403 | `PROHIBIDO` | Sin permiso; preflight CORS rechazado | GW / MS |
