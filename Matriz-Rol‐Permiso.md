@@ -74,15 +74,19 @@
 
 | Permiso | Descripción | EST | PROF | ADMTV | BRIG | COORD | ORG | ADMIN | AUD |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `ms05:brigadier:assign` | Asignar brigadistas a edificios, zonas o puntos de encuentro |  |  |  |  | ✅ | ✅ |  |  |
+| `ms05:brigadier:assign_to_drill` | Asignar brigadistas a edificios, zonas o puntos de encuentro para simulacros |  |  |  |  |  | ✅ |  |  |
+| `ms05:brigadier:assign_to_real` | Asignar brigadistas a edificios, zonas o puntos de encuentro para eventos reales|  |  |  |  | ✅ |  |  |  |
 | `ms05:panel:read_own` | Consultar las propias zonas y tareas asignadas |  |  |  | ✅ |  |  |  |  |
-| `ms05:assistance:read` | Consultar solicitudes de asistencia |  |  |  | ✅ | ✅ |  |  |  |
-| `ms05:assistance:register` | Registrar una solicitud de asistencia |  |  |  | ✅ | ✅ |  |  |  |
-| `ms05:assistance:assign` | Asignar una solicitud a un brigadista y cerrarla |  |  |  |  | ✅ |  |  |  |
-| `ms05:assistance:update_status` | Cambiar el estado de atención (en atención, resuelta) |  |  |  | ✅ | ✅ |  |  |  |
-| `ms05:incident:report` | Registrar un incidente con descripción y evidencia | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
+| `ms05:assistance:read` | Consultar solicitudes de asistencia |  |  |  | ✅ | ✅ | ✅ |  |  |
+| `ms05:assistance:register` | Registrar una solicitud de asistencia para alguien diferente a si mismo |  |  |  | ✅ |  |  |  |  |
+| `ms05:assistance:assign_to_drill` | Asignar una solicitud a un brigadista y cerrarla para un simulacro|  |  |  |  |  | ✅ |  |  |
+| `ms05:assistance:assign_to_real` | Asignar una solicitud a un brigadista y cerrarla para un evento real|  |  |  |  | ✅ |  |  |  |
+| `ms05:assistance:update_status` | Cambiar el estado de atención (en atención, resuelta) |  |  |  | ✅ | ✅ | ✅ |  |  |
+| `ms05:incident:report` | Registrar un incidente propio con descripción y evidencia | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
+| `ms05:incident:manage_own` | Consultar, editar y eliminar incidentes propios| ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `ms05:incident:read` | Consultar y dar seguimiento a incidentes |  |  |  | ✅ | ✅ | ✅ |  | ✅ |
 | `ms05:incident:update` | Actualizar un incidente |  |  |  | ✅ | ✅ |  |  |  |
+
 
 ### MS06 · Eventos
 
