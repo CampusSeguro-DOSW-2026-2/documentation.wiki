@@ -208,7 +208,7 @@ Mientras su MS no esté dado de alta, el GW responde `404 NO_ENCONTRADO` a sus r
 GW y MS01 ya están desplegados en prueba. Puede integrarse desde su PC antes de desplegar su MS:
 * **Usuarios:** regístrelos con `POST $GW/api/v1/auth/register`, con correo `@escuelaing.edu.co` o `@mail.escuelaing.edu.co`. Para darles un rol distinto de `ESTUDIANTE`, envíe el `id` al equipo del GW.
 * **Token:** `POST $GW/api/v1/auth/login` con `{"correo":"...","contrasena":"..."}` devuelve `token`. Envíelo como `Authorization: Bearer <token>`.
-* **Llamadas internas a otro MS:** envíe su clave de prueba como `X-Service-Key`, el mismo `X-Correlation-ID` que recibió y, si actúa por un usuario, sus `X-User-Id`, `X-User-Role` y `X-User-Permission`. Ejemplo de MS03 o MS05 a MS01:
+* **Llamadas internas a otro MS:** envíe su clave de prueba como `X-Service-Key`, el mismo `X-Correlation-ID` que recibió y, si actúa por un usuario, sus `X-User-Id`, `X-User-Role` y `X-User-Permission`. Ejemplo de MS03, MS04 o MS05 a MS01:
   ```bash
   curl -i "$GW/api/v1/users/by-role?rol=BRIGADISTA" -H "X-Service-Key: <su clave de prueba>"
   ```
