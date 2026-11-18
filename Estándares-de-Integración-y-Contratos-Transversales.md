@@ -19,7 +19,7 @@ Los términos **DEBE** y **NO DEBE** son obligatorios.
 | Vigencia del JWT | `3600 s` (60 min) |
 | Tolerancia de reloj | `30 s` |
 | Consulta de cortes de sesión (GW → MS01) | Cada `4 s`, con timeout de `3 s` (un corte se aplica en `7 s` como máximo); la instantánea cubre los últimos `3700 s` |
-| Timeout GW → MS | `3000 ms` |
+| Timeout GW → MS | `3000 ms`. Excepción: `/api/v1/tutor/**` (MS07) espera la respuesta hasta `10000 ms`, y MS07 corta su llamada al modelo de lenguaje a los `8000 ms` para responder antes que el GW |
 | Timeout del cliente HTTP en llamadas internas | `2000 ms` |
 | Correlación | UUID v4 en `X-Correlation-ID` |
 | Paginación | `page` desde 0; `size` 20 por defecto (1–100) |
