@@ -266,22 +266,44 @@ Las entidades con estado `ACTIVO`/`INACTIVO` se inactivan cambiando su estado, n
 
 ## 12. Auditoría (MS08)
 
-* El GW **no** audita. Cada MS emite los eventos de las acciones de su dominio.
-* **Transporte:** `POST /api/v1/audit/events` a través del GW (ruta interna), asíncrono y sin esperar el resultado. MS08 responde `202`. Sin reintentos ni colas propias. Si falla, solo se registra en el log del MS y la respuesta al usuario no cambia.
+* El GW **no** audita. Cada MS emite los eventos de las acciones de su dominio. MS08 es el único que almacena y consulta la auditoría (las acciones del propio MS08 las registra él mismo, sin pasar por el GW).
+* Los mismos eventos alimentan los indicadores de MS08: toda acción que ocurre dentro de un simulacro o emergencia **DEBE** identificar el evento al que pertenece (`evento_id`, `tipo_evento`).
+* **Transporte:** `POST /api/v1/audit/events` a través del GW (ruta interna), asíncrono y sin esperar el resultado. MS08 responde `202`. La respuesta al usuario no cambia nunca por un fallo de auditoría. Los MS **NO DEBEN** llamar a MS08 directamente (§2).
+* **Cabeceras del emisor:** `X-Service-Key`, `X-Correlation-ID` y `Content-Type: application/json`. Si la acción la origina un usuario, también `X-User-Id` y `X-User-Role`. Este endpoint no exige `X-Service-Name` ni JWT: el emisor se identifica por la clave de servicio y por `modulo`.
+* **Reintentos (opcionales):** un MS puede reintentar, o solo registrar el fallo en su log. Si reintenta, **DEBE** enviar siempre el mismo `id` en todos los intentos, reintentar solo ante timeout, `503` o `5xx` (nunca ante `4xx`), con espera creciente y un máximo de 5 intentos y 24 horas, y sin bloquear nunca la operación del usuario. La cola solo puede usarse para reenviar eventos de auditoría. MS08 es idempotente por `id`, así que el reintento cumple la regla de §5 sobre operaciones no idempotentes. MS08 ordena por `fecha_hora`, no por orden de llegada.
 * **Cuerpo del evento:**
 
 | Campo | Tipo | Regla |
 |---|---|---|
-| `usuario_id` | UUID \| null | Usuario que ejecuta la acción; `null` si es anónimo (p. ej. login con correo inexistente). |
+| `id` | UUID | Identificador del evento de auditoría, generado por el emisor. Obligatorio si el emisor reintenta; recomendado siempre. Si falta, MS08 calcula una huella con `correlation_id`, `modulo`, `accion`, `recurso_afectado` y `fecha_hora`. |
+| `usuario_id` | UUID \| null | Usuario que ejecuta la acción; `null` si es anónimo (p. ej. login con correo inexistente). La clave siempre va. |
 | `modulo` | string | `MS01` … `MS08`. |
 | `accion` | string | `MAYUSCULAS_CON_GUION_BAJO`. Cada MS publica su catálogo de acciones en su documentación. |
-| `recurso_afectado` | string \| null | `<tipo>:<id>`, p. ej. `usuario:3f6c2a9e-…`; `null` solo si no hay un recurso identificable. |
+| `recurso_afectado` | string \| null | `<tipo>:<id>`, p. ej. `usuario:3f6c2a9e-…`; `null` solo si no hay un recurso identificable. La clave siempre va. |
 | `resultado` | string | `EXITO` o `FALLO`. |
-| `fecha_hora` | string | ISO 8601 UTC. |
+| `fecha_hora` | string | ISO 8601 UTC del momento en que ocurrió la acción (no del reintento). |
 | `correlation_id` | UUID | El de la petición. |
-| `detalle` | string \| null | Opcional: código genérico del motivo (p. ej. `CREDENCIALES_INCORRECTAS`). |
+| `detalle` | string \| null | Opcional: código genérico del motivo (p. ej. `CREDENCIALES_INCORRECTAS`). Sin texto libre. |
+| `evento_id` | UUID \| null | Id del evento (simulacro o emergencia) de MS06 al que pertenece la acción; `null` si no pertenece a ninguno (login, gestión de usuarios…). |
+| `tipo_evento` | string \| null | `SIMULACRO` o `REAL`. **Obligatorio si `evento_id` no es `null`**; `null` en caso contrario. |
+| `atributos` | objeto \| null | Datos para indicadores. Objeto plano (sin anidar), claves en `snake_case`, valores `string` (máx. 100 caracteres), número o booleano, máximo 20 claves. Solo ids, códigos y conteos. Cada MS documenta sus claves en su catálogo. |
 
 Está prohibido incluir contraseñas, hashes, tokens, códigos de recuperación o datos personales distintos de los ids.
+
+* **Validación en MS08:** `modulo` entre `MS01` y `MS08`; `accion` con formato `^[A-Z][A-Z0-9_]*$`; `resultado` solo `EXITO` o `FALLO`; `tipo_evento` solo `SIMULACRO` o `REAL`; `fecha_hora` en UTC y no más de 5 minutos en el futuro ni más antigua que la retención; claves de primer nivel desconocidas se rechazan.
+* **Respuestas:**
+
+| HTTP | `codigo` | Cuándo |
+|---|---|---|
+| 202 | — | MS08 aceptó el evento (también si ya existía el mismo `id`). Sin cuerpo. |
+| 400 | `VALIDACION` | El cuerpo no cumple la validación. |
+| 401 | `NO_AUTENTICADO` | Falta la clave de servicio o es inválida (lo responde el GW). |
+| 403 | `PROHIBIDO` | La clave no está autorizada para la ruta. |
+| 503 | `SERVICIO_NO_DISPONIBLE` | MS08 no puede guardar en este momento. |
+
+* **Consulta:** las rutas de consulta son **Protegidas** y se autorizan con `X-User-Permission`: `ms08:audit:drill:read` permite ver los registros con `tipo_evento = SIMULACRO` y `ms08:audit:real_event:read` los de `tipo_evento = REAL`. Los registros sin evento (`tipo_evento = null`) solo los ve quien tiene ambos permisos. La auditoría es de solo lectura: MS08 no expone rutas para modificar ni borrar registros. Los códigos y su asignación inicial están en la [Matriz Rol‐Permiso](Matriz-Rol‐Permiso).
+* **Retención:** los registros de auditoría se conservan 6 meses desde `fecha_hora` y luego se eliminan. Los indicadores por evento (agregados, sin datos personales) se conservan.
+* **Guía para los squads:** cómo emitir, qué auditar y cómo documentar el catálogo de acciones: [Auditoría: guía de integración](Auditoría-guía-de-integración).
 
 ---
 
@@ -289,7 +311,7 @@ Está prohibido incluir contraseñas, hashes, tokens, códigos de recuperación 
 
 | # | Tema | Responsables | Estado |
 |---|---|---|---|
-| 1 | OpenAPI de MS08: confirmar `POST /api/v1/audit/events` y su respuesta `202` | MS08 | Pendiente |
+| 1 | OpenAPI de MS08: publicar `POST /api/v1/audit/events` y las rutas de consulta | MS08 | En curso (2026-11-18): contrato de §12 aprobado; falta publicar el OpenAPI en `documentation` |
 | 2 | Consulta de datos de usuario por otros MS | MS01 + squads interesados | Resuelta (2026-11-07): rutas internas de MS01 `POST /api/v1/users/batch` y `GET /api/v1/users/by-role` (RF-MS01-09). Sin cambios en la Matriz. |
 | 3 | Endpoint interno de MS05 para las solicitudes que vienen de MS04 | MS04 + MS05 | Pendiente |
 | 4 | Prefijos de MS02–MS08 en la tabla de rutas del GW | Cada squad + GW | Pendiente de su OpenAPI |
@@ -304,3 +326,4 @@ Está prohibido incluir contraseñas, hashes, tokens, códigos de recuperación 
 | 2026-11-10 | Roles y permisos flexibles ([RF-MS01-10](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos) y [RF-MS01-11](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-11-corte-de-sesión-por-cambios-de-acceso)): los roles pasan a ser datos de MS01 y los administra el administrador (§6). Nuevo claim `permissions` y cabecera `X-User-Permission` (§3, §4, §5). El corte de sesión reemplaza a la «sin revocación» (§3) y el GW consulta cada 4 s la ruta interna de MS01 (§1, §5). `x-roles` pasa a ser informativo y la Matriz queda como asignación inicial. |
 | 2026-11-15 | Catálogo de permisos en la base de datos de MS01 ([RN-MS01-14](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-05-gestión-de-roles-y-permisos) y [RN-MS01-42](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos)): la Matriz Rol‐Permiso pasa a ser el registro oficial de los permisos y el catálogo deja de ser una constante por código en MS01 (§6). |
 | 2026-11-16 | Llamada interna MS04 → MS01 (rutas internas de MS01, §5). Todo rol conserva `ms01:profile:read` y `ms01:session:logout` ([RN-MS01-41](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos)), regla MR-11 de la [Matriz Rol‐Permiso](Matriz-Rol‐Permiso). |
+| 2026-11-18 | §12 (auditoría): campos nuevos `id`, `evento_id`, `tipo_evento` y `atributos`; reintentos opcionales con `id` idempotente; cabeceras y respuestas del endpoint; permisos de consulta por tipo de evento (`ms08:audit:drill:read`, `ms08:audit:real_event:read`); retención de 6 meses. §13: se actualiza la decisión 1. |
