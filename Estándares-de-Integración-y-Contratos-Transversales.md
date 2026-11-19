@@ -151,6 +151,7 @@ El GW es el orquestador de todo el tráfico, así que toda llamada entre servici
 | Origen → Destino | Propósito | Identidad propagada | Política en el destino |
 |---|---|---|---|
 | MS06 → MS03 | Crear, activar y finalizar la alerta de un simulacro | Usuario ORGANIZADOR | Protegida (`ms03:alert:manage_drill`) |
+| MS03 → MS06 | Replicar el catálogo de tipos de alerta | Ninguna | Interna (`X-Service-Name: ms03`) |
 | MS04 → MS05 | Crear la solicitud de asistencia desde el check-in | Usuario que hace el check-in | Interna (`X-Service-Name: ms04`) |
 | MS01…MS07 → MS08 | Eventos de auditoría | Usuario si existe; si no, ninguna | Interna |
 | MS03 → MS01 | Resolver destinatarios de alertas (usuarios por id y por rol) | Ninguna | Interna (`X-Service-Name: ms03`) |
@@ -327,3 +328,4 @@ Está prohibido incluir contraseñas, hashes, tokens, códigos de recuperación 
 | 2026-11-15 | Catálogo de permisos en la base de datos de MS01 ([RN-MS01-14](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-05-gestión-de-roles-y-permisos) y [RN-MS01-42](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos)): la Matriz Rol‐Permiso pasa a ser el registro oficial de los permisos y el catálogo deja de ser una constante por código en MS01 (§6). |
 | 2026-11-16 | Llamada interna MS04 → MS01 (rutas internas de MS01, §5). Todo rol conserva `ms01:profile:read` y `ms01:session:logout` ([RN-MS01-41](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/ms01-identity-and-access/1_requirements.md#rf-ms01-10-administración-de-roles-y-catálogo-de-permisos)), regla MR-11 de la [Matriz Rol‐Permiso](Matriz-Rol‐Permiso). |
 | 2026-11-18 | §12 (auditoría): campos nuevos `id`, `evento_id`, `tipo_evento` y `atributos`; reintentos opcionales con `id` idempotente; cabeceras y respuestas del endpoint; permisos de consulta por tipo de evento (`ms08:audit_drill:read`, `ms08:audit_real_event:read`); retención de 6 meses; `tipo_evento = REAL` permitido sin `evento_id` para emergencias reales sin evento de MS06 (p. ej. alertas manuales). §13: se actualiza la decisión 1. |
+| 2026-11-19 | Llamada interna MS03 → MS06 para replicar el catálogo de tipos de alerta (§5): ruta interna, sin `X-User-*`, el GW inyecta `X-Service-Name: ms03`. |
