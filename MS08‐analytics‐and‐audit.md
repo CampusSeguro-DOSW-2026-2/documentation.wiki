@@ -79,7 +79,7 @@ El valor de `evento_id` y `tipo_evento` decide en qué indicadores cuenta el reg
 | `evento_id` | `tipo_evento` | Qué es | Quién lo ve |
 |---|---|---|---|
 | con valor | `SIMULACRO` o `REAL` | Acción de un evento de MS06 | Según el tipo |
-| `null` | `REAL` | Emergencia real sin evento de MS06 (p. ej. una alerta manual de MS03) | Quien tiene `ms08:audit:real_event:read` |
+| `null` | `REAL` | Emergencia real sin evento de MS06 (p. ej. una alerta manual de MS03) | Quien tiene `ms08:audit_real_event:read` |
 | `null` | `null` | Administrativo (login, gestión de usuarios…) | Quien tiene ambos permisos |
 
 * No existe `SIMULACRO` sin `evento_id`: todo simulacro es un evento de MS06.
@@ -149,8 +149,8 @@ Su servicio **no** consulta la auditoría: la ofrece MS08 a los usuarios, con es
 
 | Permiso | Qué permite ver |
 |---|---|
-| `ms08:audit:drill:read` | Registros de simulacros (`tipo_evento = SIMULACRO`) |
-| `ms08:audit:real_event:read` | Registros de eventos reales (`tipo_evento = REAL`), con o sin evento |
+| `ms08:audit_drill:read` | Registros de simulacros (`tipo_evento = SIMULACRO`) |
+| `ms08:audit_real_event:read` | Registros de eventos reales (`tipo_evento = REAL`), con o sin evento |
 
 * Quien tiene ambos ve todo, incluidos los registros administrativos.
 * Asignación inicial: `ORGANIZADOR` → simulacros; `COORDINADOR` → eventos reales; `AUDITOR` y `ADMIN` → ambos.

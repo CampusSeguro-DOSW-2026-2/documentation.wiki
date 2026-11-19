@@ -116,10 +116,10 @@
 
 | Permiso | Descripción | EST | PROF | ADMTV | BRIG | COORD | ORG | ADMIN | AUD |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `ms08:audit:drill:read` | Consultar auditoría de simulacros |   |  |  |  |  | ✅ | ✅ | ✅ |
-| `ms08:audit:real_event:read` | Consultar auditoría de eventos reales (con o sin `evento_id`) |  |  |  |  | ✅ |  | ✅ | ✅ |
-| `ms08:indicators:drill:read` | Ver indicadores y comparaciones de simulacros |  |  |  |  |  | ✅ | ✅ | ✅ |
-| `ms08:indicators:real_event:read` | Ver indicadores de eventos reales |  |  |  |  | ✅ |  | ✅ | ✅ |
+| `ms08:audit_drill:read` | Consultar auditoría de simulacros |   |  |  |  |  | ✅ | ✅ | ✅ |
+| `ms08:audit_real_event:read` | Consultar auditoría de eventos reales (con o sin `evento_id`) |  |  |  |  | ✅ |  | ✅ | ✅ |
+| `ms08:indicators_drill:read` | Ver indicadores y comparaciones de simulacros |  |  |  |  |  | ✅ | ✅ | ✅ |
+| `ms08:indicators_real_event:read` | Ver indicadores de eventos reales |  |  |  |  | ✅ |  | ✅ | ✅ |
 
 ---
 
