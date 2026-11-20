@@ -1,6 +1,6 @@
 # Frontend — Despliegue en la nube
 
-Cómo está desplegado el frontend ([repositorio `frontend`](https://github.com/CampusSeguro-DOSW-2026-2/frontend)) y cómo se conecta al API Gateway (GW). Las reglas generales están en los [Estándares](Estándares-de-Integración-y-Contratos-Transversales) y los datos del GW en [Conexión al API Gateway](Conexión-al-API-Gateway); aquí no se repiten.
+Cómo está desplegado el frontend ([repositorio `frontend`](https://github.com/CampusSeguro-DOSW-2026-2/frontend)) y cómo se conecta al API Gateway (GW). Las reglas generales están en los [Estándares](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/integration/standards.md) y los datos del GW en la [conexión al API Gateway](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/integration/gateway-connection.md); aquí no se repiten.
 
 ## 0. Datos
 
@@ -8,7 +8,7 @@ Cómo está desplegado el frontend ([repositorio `frontend`](https://github.com/
 |---|---|
 | URL del frontend en **prueba** | `https://campusseguroftest.z41.web.core.windows.net` |
 | GW que usa en prueba | `https://campusseguro-gw.northcentralus.cloudapp.azure.com:8443` |
-| URL del frontend en **producción** | Pendiente |
+| URL del frontend en **producción** | El punto de conexión principal de la cuenta de producción ([§3](#3-crear-un-entorno-por-ejemplo-producción), paso 2) |
 | Origen a permitir en CORS de `gw-test` | `https://campusseguroftest.z41.web.core.windows.net` (sin `/` final) |
 
 ## 1. Cómo funciona
@@ -17,10 +17,10 @@ Cómo está desplegado el frontend ([repositorio `frontend`](https://github.com/
 |---|---|
 | Navegador → frontend | HTTPS. Archivos estáticos (HTML, JS, CSS) servidos por el **sitio web estático de Azure Storage**. |
 | Navegador → GW | HTTPS + JWT (`Authorization: Bearer`). El frontend **solo** llama al GW, nunca a un MS. |
-| GW → MS | Lo de siempre ([Conexión al API Gateway](Conexión-al-API-Gateway)). El frontend no interviene. |
+| GW → MS | Lo de siempre ([conexión al API Gateway](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/integration/gateway-connection.md)). El frontend no interviene. |
 
 * El frontend **no** necesita VM, Caddy, mTLS, certificados ni `GATEWAY_SERVICE_KEY`: el GW nunca lo llama, lo carga el navegador del usuario.
-* Cabeceras que envía al GW: `Authorization`, `Content-Type`, `Accept` y `X-Correlation-ID` (las permitidas en [Estándares §2.1](Estándares-de-Integración-y-Contratos-Transversales)).
+* Cabeceras que envía al GW: `Authorization`, `Content-Type`, `Accept` y `X-Correlation-ID` (las permitidas en [Estándares §2.1](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/integration/standards.md#21-cors)).
 * La URL del GW se fija al compilar (`VITE_API_URL`) desde la variable `GATEWAY_URL` del entorno. No hay URLs fijas en el código.
 * Rutas con `#` (hash router): no requiere reglas de reescritura en el servidor.
 
@@ -43,7 +43,7 @@ Publica `dist/` en el contenedor `$web` con `azcopy sync` (borra lo que ya no ex
 | Nombre | Tipo | `front-test` | `front-prod` |
 |---|---|---|---|
 | `GATEWAY_URL` | Variable | `https://campusseguro-gw.northcentralus.cloudapp.azure.com:8443` | `https://campusseguro-gw.northcentralus.cloudapp.azure.com` |
-| `STORAGE_ACCOUNT` | Variable | `campusseguroftest` | Pendiente |
+| `STORAGE_ACCOUNT` | Variable | `campusseguroftest` | Nombre de la cuenta de producción |
 | `AZURE_STORAGE_SAS_TOKEN` | Secreto | SAS de la cuenta de prueba | SAS de la cuenta de producción |
 
 * `front-test` solo despliega desde `develop`; `front-prod` solo desde `main` y con revisor obligatorio.
@@ -71,7 +71,7 @@ curl -i -X OPTIONS $GW/api/v1/auth/login -H "Origin: $FRONT" -H "Access-Control-
 # [Windows]: use curl.exe con los mismos argumentos
 ```
 
-Luego, en el navegador: registrarse con un correo `@escuelaing.edu.co` o `@mail.escuelaing.edu.co` e iniciar sesión ([Conexión al API Gateway §10](Conexión-al-API-Gateway)).
+Luego, en el navegador: registrarse con un correo `@escuelaing.edu.co` o `@mail.escuelaing.edu.co` e iniciar sesión ([conexión al API Gateway §10](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/integration/gateway-connection.md#10-probar-contra-el-entorno-de-prueba-compartido)).
 
 ## 5. Errores frecuentes
 
@@ -79,7 +79,7 @@ Luego, en el navegador: registrarse con un correo `@escuelaing.edu.co` o `@mail.
 |---|---|---|
 | El sitio carga pero el login falla; la consola dice *CORS* | El origen del frontend no está en el CORS del GW | Pedirlo al equipo del GW (§3, paso 6) |
 | Las llamadas tardan y fallan (*timeout*) | El GW está caído | Avisar al equipo del GW |
-| `404 NO_ENCONTRADO` en una pantalla | El MS de esa pantalla aún no está desplegado o dado de alta en el GW | Es del squad de ese MS ([Conexión al API Gateway §9](Conexión-al-API-Gateway)) |
+| `404 NO_ENCONTRADO` en una pantalla | El MS de esa pantalla aún no está desplegado o dado de alta en el GW | Es del squad de ese MS ([conexión al API Gateway §9](https://github.com/CampusSeguro-DOSW-2026-2/documentation/blob/main/integration/gateway-connection.md#9-alta-en-el-gw-y-verificación)) |
 | El job *Desplegar* dice que faltan valores | Falta `STORAGE_ACCOUNT` o `AZURE_STORAGE_SAS_TOKEN` en el entorno | §2 |
 | `azcopy` responde `403` | El SAS venció o le faltan permisos | Generar uno nuevo (§3, paso 3) |
 | `RequestDisallowedByAzure` al crear un recurso | Región no permitida en *Azure for Students* | *Directiva › Asignaciones › Allowed resource deployment regions* muestra las regiones permitidas |
